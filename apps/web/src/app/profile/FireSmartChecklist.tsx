@@ -12,6 +12,7 @@ export function FireSmartChecklist() {
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [loaded, setLoaded] = useState(false);
   const [saved, setSaved] = useState("");
+  const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
@@ -59,7 +60,13 @@ export function FireSmartChecklist() {
           Small steps around your home make it much harder for embers to start a fire. Based on{" "}
           <a href={FIRESMART_SOURCE.url} target="_blank" rel="noreferrer">{FIRESMART_SOURCE.name}</a> guidance.
         </p>
+        <button type="button" className={styles.stepsToggle} aria-expanded={open} aria-controls="firesmart-steps" onClick={() => setOpen((o) => !o)}>
+          {open ? "Hide the steps" : `Show the ${p.total} steps`}
+          <Icon name="chevronDown" size={20} className={styles.stepsChevron} />
+        </button>
       </div>
+      {/* Only the progress card shows until the steps are opened. */}
+      <div id="firesmart-steps" className={styles.steps} hidden={!open}>
       {!loaded && <p className="muted">Loading…</p>}
       {/* One collapsed row per zone with its progress; open a zone to see and tick its steps. */}
       {loaded &&
@@ -90,6 +97,7 @@ export function FireSmartChecklist() {
             </details>
           );
         })}
+      </div>
     </section>
   );
 }

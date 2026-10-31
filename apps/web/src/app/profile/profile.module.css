@@ -30,6 +30,17 @@
 .progressNote { margin: 0; font: var(--type-body-sm); color: color-mix(in srgb, var(--on-pine-deep) 82%, transparent); }
 .progressNote a { color: inherit; }
 
+.stepsToggle {
+  display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 48px; margin-top: var(--space-1);
+  border: 0; border-radius: var(--radius-full); background: color-mix(in srgb, var(--on-pine-deep) 14%, transparent);
+  color: var(--on-pine-deep); font: var(--type-label); cursor: pointer;
+}
+.stepsToggle:hover { background: color-mix(in srgb, var(--on-pine-deep) 22%, transparent); }
+.stepsChevron { transition: transform 0.2s; }
+.stepsToggle[aria-expanded="true"] .stepsChevron { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .stepsChevron { transition: none; } }
+.steps { display: grid; gap: var(--space-3); }
+.steps[hidden] { display: none; }
 .zone { border-radius: var(--radius-lg); background: var(--paper-raised); padding: 0 var(--space-4); }
 .zone[open] { padding-bottom: var(--space-2); }
 .zoneSummary { display: flex; align-items: center; gap: var(--space-3); min-height: 60px; cursor: pointer; list-style: none; }

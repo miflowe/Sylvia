@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { FIRE_DANGER, SMOKE_THRESHOLDS, smokeLine, timeZoneFor, type Conditions, type Place, type SmokeForecast } from "@sylvia/core";
+import { FIRE_DANGER, SMOKE_THRESHOLDS, smokeLine, SOURCES, timeZoneFor, type Conditions, type FeedId, type NextStep, type Place, type SmokeForecast } from "@sylvia/core";
 import { Icon, type IconName } from "@/components/Icon";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Sheet } from "@/components/Sheet";
@@ -39,6 +39,8 @@ function ago(iso?: string): string {
 
 /** "Environment and Climate Change Canada (AQHI)" → "AQHI", for tight spaces; the full name is one tap away. */
 const shortSource = (name: string) => name.match(/\(([^)]+)\)\s*$/)?.[1] ?? name;
+
+const isDown = (c: Conditions, id: FeedId) => !!c.down?.some((d) => d.id === id);
 
 type Detail = "air" | "fire" | "weather" | "smoke" | "forecast";
 
@@ -135,21 +137,24 @@ export function HomeDashboard() {
         <>
           <div className={styles.cols}>
           <div className={styles.colMain}>
-          <FireDangerHero c={c} />
+          {c.fireDanger.level && <FireDangerHero c={c} />}
 
           {c.smoke && <SmokeForecastCard f={c.smoke} place={place} sensitive={sensitive} onOpen={() => setDetail("forecast")} />}
 
-          {c.summary && (
+          {(c.summary || c.step) && (
             <section className={styles.sylvia} aria-live="polite">
               <span className={styles.avatar} aria-hidden="true">
                 <Icon name="leaf" size={20} />
               </span>
               <div>
                 <p className={styles.sylviaLabel}>Sylvia says</p>
-                <p>{c.summary}</p>
+                {c.summary && <p>{c.summary}</p>}
+                {c.step && <StepCard step={c.step} />}
               </div>
             </section>
           )}
+
+          {!c.fireDanger.level && <FireDangerMissing c={c} />}
 
           </div>
           <div className={styles.colSide}>
@@ -161,7 +166,7 @@ export function HomeDashboard() {
               tone="sky"
               label="Air quality"
               value={c.aqhi ? String(c.aqhi.value) : "–"}
-              unit={c.aqhi ? `${c.aqhi.risk} risk` : "No station"}
+              unit={c.aqhi ? `${c.aqhi.risk} risk` : isDown(c, "aqhi") ? "Not available right now" : "No station"}
               foot={c.aqhi ? `${shortSource(c.aqhi.source.name)} · ${ago(c.aqhi.observedAt)}` : "Within 120 km"}
               onOpen={() => setDetail("air")}
             />
@@ -169,9 +174,9 @@ export function HomeDashboard() {
               icon="flame"
               tone="ember"
               label="Fire nearby"
-              value={String(c.hotspots.count)}
-              unit={`heat in ${c.hotspots.radiusKm} km`}
-              foot={`${c.fires.count} fire area${c.fires.count === 1 ? "" : "s"} in ${c.fires.radiusKm} km`}
+              value={isDown(c, "firms") && !c.hotspots.count ? "–" : String(c.hotspots.count)}
+              unit={isDown(c, "firms") ? "Heat data is out of date" : `heat in ${c.hotspots.radiusKm} km`}
+              foot={isDown(c, "cwfis") ? "Fire areas not available" : `${c.fires.count} fire area${c.fires.count === 1 ? "" : "s"} in ${c.fires.radiusKm} km`}
               onOpen={() => setDetail("fire")}
             />
             <Tile
@@ -188,7 +193,7 @@ export function HomeDashboard() {
               tone="sky"
               label="Smoke sensors"
               value={c.pm25 ? String(c.pm25.median) : "–"}
-              unit={c.pm25 ? `µg/m³ · ${c.pm25.label}` : "None within 10 km"}
+              unit={c.pm25 ? `µg/m³ · ${c.pm25.label}` : isDown(c, "purpleair") ? "Not available right now" : "None within 10 km"}
               foot={c.pm25 ? `${shortSource(c.pm25.source.name)} · ${ago(c.pm25.observedAt)}` : "Street-level PM2.5"}
               onOpen={() => setDetail("smoke")}
             />
@@ -268,33 +273,72 @@ function Source({ s, at }: { s: { name: string; url: string }; at?: string }) {
 function FireDangerHero({ c }: { c: Conditions }) {
   const fd = c.fireDanger;
   const index = fd.level ? FIRE_DANGER.indexOf(fd.level) : -1;
+  if (!fd.level) return null;
   return (
     <section className={styles.hero}>
-      <h2 className={styles.heroLabel}>Official fire danger</h2>
-      {fd.level ? (
-        <>
-          <p className={styles.heroValue}>{fd.level}</p>
-          <ol className={styles.scale} aria-label={`Fire danger scale, current level ${fd.level}`}>
-            {FIRE_DANGER.map((l, i) => (
-              <li key={l} className={`${styles.step} ${styles[`fdr${i}`]}`} aria-current={i === index ? "true" : undefined}>
-                <span>{l}</span>
-              </li>
-            ))}
-          </ol>
-        </>
-      ) : (
-        <p className={styles.heroReason}>{fd.reason}.</p>
-      )}
+      <h2 className={styles.heroLabel}>{fd.lastKnown ? `Last official fire danger · ${fd.lastKnown.place}` : "Official fire danger"}</h2>
+      <p className={styles.heroValue}>{fd.level}</p>
+      <ol className={styles.scale} aria-label={`Fire danger scale, ${fd.lastKnown ? "last known" : "current"} level ${fd.level}`}>
+        {FIRE_DANGER.map((l, i) => (
+          <li key={l} className={`${styles.step} ${styles[`fdr${i}`]}`} aria-current={i === index ? "true" : undefined}>
+            <span>{l}</span>
+          </li>
+        ))}
+      </ol>
       <p className={styles.heroSource}>
         <a href={fd.source.url} target="_blank" rel="noreferrer">{fd.source.name}</a>
+        {fd.observedAt && ` · ${ago(fd.observedAt)}`}
+        {fd.lastKnown && ". Their site isn't responding, so today's level may be different."}
       </p>
     </section>
   );
 }
 
+/** No official reading: a small, plain note lower on the page, not the biggest thing on it. */
+function FireDangerMissing({ c }: { c: Conditions }) {
+  const fd = c.fireDanger;
+  if (fd.level) return null;
+  const local = c.regionCode === "CA-BC" ? SOURCES.bcws : c.regionCode === "CA-ON" ? SOURCES.ontarioFires : undefined;
+  return (
+    <section className={styles.missing}>
+      <h2 className={styles.tileLabel}>Official fire danger</h2>
+      <p>{fd.reason}.</p>
+      <p className={styles.source}>
+        <a href={fd.source.url} target="_blank" rel="noreferrer">{fd.source.name}</a>
+        {local && fd.unreachable && (
+          <>
+            {" · You can also check "}
+            <a href={local.url} target="_blank" rel="noreferrer">{local.name}</a>
+          </>
+        )}
+      </p>
+    </section>
+  );
+}
+
+/** One thing to do now, picked by rules (core nextStep.ts) to fit the season, the weather and today's readings. */
+function StepCard({ step }: { step: NextStep }) {
+  return (
+    <div className={styles.nextStep}>
+      <h2 className={styles.nextWhen}>{step.when === "Today" ? "Do this today" : "One thing to do this week"}</h2>
+      <p className={styles.nextText}>{step.text}</p>
+      <p>{step.why}</p>
+      <p className={styles.source}>
+        {step.link && (
+          <>
+            <Link href={step.link.href}>{step.link.label}</Link>
+            {" · "}
+          </>
+        )}
+        <a href={step.source.url} target="_blank" rel="noreferrer">{step.source.name}</a>
+      </p>
+    </div>
+  );
+}
+
 function AirDetail({ c }: { c: Conditions }) {
   const a = c.aqhi;
-  if (!a) return <p>No AQHI station within 120 km of here.</p>;
+  if (!a) return <p>{isDown(c, "aqhi") ? "Air quality readings aren't available right now." : "No AQHI station within 120 km of here."}</p>;
   return (
     <>
       <p className={styles.sheetBig}>
@@ -315,14 +359,14 @@ function FireDetail({ c }: { c: Conditions }) {
       <dl className={styles.facts}>
         <div>
           <dt>Heat detected by satellite, last 24 h</dt>
-          <dd>{h.count ? `${h.count} within ${h.radiusKm} km · nearest ${h.nearestKm} km` : `None within ${h.radiusKm} km`}</dd>
+          <dd>{h.count ? `${h.count} within ${h.radiusKm} km · nearest ${h.nearestKm} km` : isDown(c, "firms") ? "Not available right now" : `None within ${h.radiusKm} km`}</dd>
         </div>
         <div>
           <dt>Mapped fire areas this season</dt>
           <dd>
             {f.count
               ? `${f.count} within ${f.radiusKm} km · nearest ${f.nearestKm} km${f.areaHa ? `, ${Math.round(f.areaHa).toLocaleString("en-CA")} ha` : ""}${f.lastSeen ? `, last active ${ago(f.lastSeen)}` : ""}`
-              : `None within ${f.radiusKm} km`}
+              : isDown(c, "cwfis") ? "Not available right now" : `None within ${f.radiusKm} km`}
           </dd>
         </div>
       </dl>

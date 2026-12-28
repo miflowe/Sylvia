@@ -6,8 +6,7 @@ app.timer("ingestOfficial", {
   schedule: "0 */5 * * * *",
   handler: async (_t, context) => {
     try {
-      const r = await ingestOfficial();
-      context.log(`official: ${r.bc} BC, ${r.naad} Alert Ready, ${r.failed} failed`);
+      for (const r of await ingestOfficial()) context.log(`official ${r.id}: ${r.ok ? "ok" : "FAILED"}, ${r.items} notices${r.note ? ` (${r.note})` : ""}`);
       const e = await evaluateAll();
       context.log(`alerts: ${e.alerts} new for ${e.homes} homes`);
     } catch (err) {

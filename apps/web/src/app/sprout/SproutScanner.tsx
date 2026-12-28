@@ -30,7 +30,9 @@ export function SproutScanner() {
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem("sylvia.region");
+      // Your home's province first. The switch above still works for plants somewhere else.
+      const home = (JSON.parse(localStorage.getItem("sylvia.place") ?? "null") as { regionCode?: string } | null)?.regionCode;
+      const saved = home === "CA-ON" || home === "CA-BC" ? home : localStorage.getItem("sylvia.region");
       if (saved === "CA-ON" || saved === "CA-BC") setRegion(saved);
     } catch {}
   }, []);

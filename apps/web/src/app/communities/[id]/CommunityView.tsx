@@ -43,7 +43,7 @@ export function CommunityView({ id }: { id: string }) {
           <section className={styles.card} aria-labelledby="now">
             <h2 id="now" className={styles.title}>Right now</h2>
             <div className={styles.stats}>
-              <Stat label="Official fire danger" value={s.now.fireDanger ?? "Not rated"} />
+              <Stat label="Official fire danger" value={s.now.fireDanger ?? "Not available"} />
               <Stat label="Air Quality Health Index" value={s.now.aqhi ? `${s.now.aqhi.value} · ${s.now.aqhi.risk}` : "No station"} note={s.now.aqhi?.station} />
               <Stat label="Satellite heat, last 24 h" value={show(s.now.hotspots24h)} note="Unconfirmed detections" />
               <Stat label="Mapped fire areas this season" value={show(s.now.fireAreasThisSeason)} />

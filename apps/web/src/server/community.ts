@@ -48,7 +48,7 @@ export async function communityStats(id: string): Promise<CommunityStats | undef
     name: community.name,
     sample: false,
     now: {
-      fireDanger: conditions.fireDanger.level,
+      fireDanger: conditions.fireDanger.level && conditions.fireDanger.lastKnown ? `${conditions.fireDanger.level} (earlier reading)` : conditions.fireDanger.level,
       aqhi: conditions.aqhi && { value: conditions.aqhi.value, risk: conditions.aqhi.risk, station: conditions.aqhi.station },
       hotspots24h: hotspots,
       fireAreasThisSeason: fireAreas,

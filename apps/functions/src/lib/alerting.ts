@@ -13,8 +13,10 @@ import {
   type ResidentReport,
   REPORTS_NOTE,
 } from "@sylvia/core";
+import { hasFeatures } from "./feeds";
 import { parseBcOrders, parseNaadAtom } from "./officials";
 import { pushAlert, type StoredSubscription } from "./push";
+import { saveRun } from "./store";
 
 let client: CosmosClient | undefined;
 const db = () => (client ??= new CosmosClient({ endpoint: process.env.COSMOS_ENDPOINT!, key: process.env.COSMOS_KEY! })).database("sylvia");
@@ -44,22 +46,44 @@ const BC_ORDERS =
   "?where=ORDER_ALERT_STATUS%20IN%20(%27Order%27%2C%27Alert%27)&outFields=*&outSR=4326&f=geojson";
 const NAAD = "https://rss.naad-adna.pelmorex.com/";
 
-export async function ingestOfficial(): Promise<{ bc: number; naad: number; failed: number }> {
-  const [bcRes, naadRes] = await Promise.all([fetch(BC_ORDERS, { headers: UA }), fetch(NAAD, { headers: UA })]);
-  const bc = bcRes.ok ? parseBcOrders(await bcRes.json()) : [];
-  const naad = naadRes.ok ? parseNaadAtom(await naadRes.text()) : [];
-  const docs = [...bc, ...naad];
-  let failed = 0;
-  for (let i = 0; i < docs.length; i += 100) {
-    const ops: OperationInput[] = docs.slice(i, i + 100).map((d) => ({
-      operationType: BulkOperationType.Upsert,
-      partitionKey: d.regionCode,
-      resourceBody: d as unknown as JSONObject,
-    }));
-    const res = await db().container("officialAlerts").items.bulk(ops, { continueOnError: true });
-    failed += res.filter((r) => r.statusCode >= 300).length;
+async function readNotices(id: "bc-orders" | "alert-ready"): Promise<OfficialNoticeDoc[]> {
+  const res = await fetch(id === "bc-orders" ? BC_ORDERS : NAAD, { headers: UA, signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (id === "bc-orders") {
+    const body: unknown = await res.json();
+    if (!hasFeatures(body)) throw new Error("no feature list in the answer");
+    return parseBcOrders(body);
   }
-  return { bc: bc.length, naad: naad.length, failed };
+  const xml = await res.text();
+  if (!/<(?:\w+:)?feed[\s>]/.test(xml)) throw new Error("not an Atom feed");
+  return parseNaadAtom(xml);
+}
+
+/** Reads each official source on its own, so one being down never hides the other's notices. */
+export async function ingestOfficial(): Promise<{ id: "bc-orders" | "alert-ready"; ok: boolean; items: number; note?: string }[]> {
+  return Promise.all(
+    (["bc-orders", "alert-ready"] as const).map(async (id) => {
+      let run: { ok: boolean; items: number; note?: string };
+      try {
+        const docs = await readNotices(id);
+        let failed = 0;
+        for (let i = 0; i < docs.length; i += 100) {
+          const ops: OperationInput[] = docs.slice(i, i + 100).map((d) => ({
+            operationType: BulkOperationType.Upsert,
+            partitionKey: d.regionCode,
+            resourceBody: d as unknown as JSONObject,
+          }));
+          const res = await db().container("officialAlerts").items.bulk(ops, { continueOnError: true });
+          failed += res.filter((r) => r.statusCode >= 300).length;
+        }
+        run = { ok: failed === 0, items: docs.length, ...(failed ? { note: `${failed} not saved` } : {}) };
+      } catch (e) {
+        run = { ok: false, items: 0, note: e instanceof Error ? e.message : String(e) };
+      }
+      await saveRun(id, run);
+      return { id, ...run };
+    }),
+  );
 }
 
 // ---------- Rule inputs for one home ----------

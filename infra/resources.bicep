@@ -5,6 +5,9 @@ param location string
 param mapsLocation string
 param tags object
 
+@description('Where feed-outage emails go (azd env BUDGET_ALERT_EMAIL). Empty = no emails.')
+param alertEmail string = ''
+
 @description('Cosmos DB can be switched off while a region has no capacity for this subscription.')
 param enableCosmos bool = true
 param cosmosLocation string = location
@@ -56,6 +59,77 @@ resource insights 'Microsoft.Insights/components@2020-02-02' = {
   tags: tags
   kind: 'web'
   properties: { Application_Type: 'web', WorkspaceResourceId: logs.id }
+}
+
+// ---------- Feed alarms: email the team when a data source stops working ----------
+resource feedAlarmGroup 'Microsoft.Insights/actionGroups@2023-01-01' = if (!empty(alertEmail)) {
+  name: 'ag-feeds-${token}'
+  location: 'global'
+  tags: tags
+  properties: {
+    groupShortName: 'SylviaFeeds'
+    enabled: true
+    emailReceivers: [{ name: 'team', emailAddress: alertEmail, useCommonAlertSchema: true }]
+  }
+}
+
+// One alarm per feed: the `feed` dimension keeps a long outage of one source from hiding a new outage of another.
+resource feedDownAlarm 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = if (!empty(alertEmail)) {
+  name: 'feed-down-${token}'
+  location: location
+  tags: tags
+  properties: {
+    displayName: 'Sylvia: a data source is down'
+    description: 'People see this source as unavailable in the app. The dimension names the feed; run POST /api/ingest?feed=<name> to see why.'
+    severity: 2
+    enabled: true
+    scopes: [insights.id]
+    evaluationFrequency: 'PT15M'
+    windowSize: 'PT1H'
+    autoMitigate: true
+    criteria: {
+      allOf: [
+        {
+          query: 'traces | where message startswith "FEED_DOWN" | extend feed = tostring(split(message, " ")[1])'
+          timeAggregation: 'Count'
+          dimensions: [{ name: 'feed', operator: 'Include', values: ['*'] }]
+          operator: 'GreaterThan'
+          threshold: 0
+          failingPeriods: { numberOfEvaluationPeriods: 1, minFailingPeriodsToAlert: 1 }
+        }
+      ]
+    }
+    actions: { actionGroups: [feedAlarmGroup.id] }
+  }
+}
+
+// If the checker itself stops, nothing would report an outage, so silence is an alarm too.
+resource feedCheckAlarm 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = if (!empty(alertEmail)) {
+  name: 'feed-check-stopped-${token}'
+  location: location
+  tags: tags
+  properties: {
+    displayName: 'Sylvia: the feed checker has stopped'
+    description: 'No FEED_CHECK line for an hour: the Functions app is probably down, so no data or alerts are being updated.'
+    severity: 1
+    enabled: true
+    scopes: [insights.id]
+    evaluationFrequency: 'PT15M'
+    windowSize: 'PT1H'
+    autoMitigate: true
+    criteria: {
+      allOf: [
+        {
+          query: 'traces | where message startswith "FEED_CHECK"'
+          timeAggregation: 'Count'
+          operator: 'LessThan'
+          threshold: 1
+          failingPeriods: { numberOfEvaluationPeriods: 1, minFailingPeriodsToAlert: 1 }
+        }
+      ]
+    }
+    actions: { actionGroups: [feedAlarmGroup.id] }
+  }
 }
 
 // ---------- Secrets ----------
@@ -174,6 +248,7 @@ var cosmosContainers = [
   { name: 'sightings', pk: '/cellId', geo: true, ttl: null }
   { name: 'reports', pk: '/cellId', geo: true, ttl: 21600 } // resident reports vanish after 6 hours
   { name: 'replayEvents', pk: '/eventId', geo: false, ttl: null }
+  { name: 'feedHealth', pk: '/id', geo: false, ttl: null } // one small document per data source
 ]
 
 var geoIndexing = {

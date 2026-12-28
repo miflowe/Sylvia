@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import type { Place } from "@sylvia/core";
+import { alertFeeds, type FeedStatus, type Place } from "@sylvia/core";
 import { AlertBanner, type AlertItem } from "@/components/AlertBanner";
 import { Icon } from "@/components/Icon";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -31,6 +31,7 @@ export function AlertsCenter() {
   const [support, setSupport] = useState<PushSupport>("ok");
   const [subscribed, setSubscribed] = useState(false);
   const [alerts, setAlerts] = useState<AlertItem[] | undefined>();
+  const [feeds, setFeeds] = useState<FeedStatus[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -47,6 +48,10 @@ export function AlertsCenter() {
     setSensitive(load<boolean>("sylvia.sensitive") ?? false);
     setSupport(pushSupport());
     refresh();
+    fetch("/api/feeds")
+      .then((r) => (r.ok ? r.json() : { feeds: [] }))
+      .then((b: { feeds: FeedStatus[] }) => setFeeds(b.feeds))
+      .catch(() => {});
     // Pick up alerts that arrive while the tab is open (new pushes, replay steps).
     const t = setInterval(refresh, 20000);
     const onFocus = () => refresh();
@@ -87,6 +92,10 @@ export function AlertsCenter() {
   const latest = alerts?.find((a) => !a.replay);
   const recent = latest?.createdAt && Date.now() - Date.parse(latest.createdAt) < 24 * 3600 * 1000 ? latest : undefined;
 
+  // "No alerts" only means something if the sources behind it are working.
+  const needed = alertFeeds(place?.regionCode);
+  const missing = feeds.filter((f) => f.state === "down" && needed.includes(f.id));
+
   return (
     <>
       <ScreenHeader caption="Alerts" title="Early warnings" />
@@ -102,6 +111,23 @@ export function AlertsCenter() {
           <p className="muted">{place ? `For ${place.name}` : "Set your home on the Home tab"} · keep Alert Ready on too</p>
         </div>
       </section>
+
+      {missing.length > 0 && (
+        <section className={styles.missing} aria-labelledby="missing-title">
+          <Icon name="info" size={22} />
+          <div>
+            <h2 id="missing-title" className={styles.missingTitle}>Some checks aren&apos;t running</h2>
+            <ul>
+              {missing.map((f) => (
+                <li key={f.id}>
+                  {f.label}: {f.lastOkAt ? `last worked ${new Date(f.lastOkAt).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "not working right now"}
+                </li>
+              ))}
+            </ul>
+            <p>Alerts that rely on these won&apos;t arrive until they&apos;re back. Follow official alerts for your area.</p>
+          </div>
+        </section>
+      )}
 
       <section aria-labelledby="alerts-setup" className={styles.group}>
         <h2 id="alerts-setup" className="sectionTitle">Notifications</h2>

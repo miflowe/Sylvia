@@ -8,6 +8,11 @@
   flex: none; display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%;
   background: var(--moss-soft); color: var(--alert-clear);
 }
+.missing { display: flex; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-lg); background: var(--ember-soft); color: var(--ink); }
+.missing svg { flex: none; }
+.missing p, .missing ul { margin: var(--space-1) 0 0; font: var(--type-body-sm); }
+.missing ul { padding-left: var(--space-4); }
+.missingTitle { margin: 0; font: var(--type-label); }
 .statusTitle { font: var(--type-heading); }
 
 .note { font: var(--type-body-sm); color: var(--ink-muted); padding: 0 var(--space-2); }

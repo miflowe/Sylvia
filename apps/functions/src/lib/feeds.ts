@@ -1,5 +1,5 @@
 // Parsers for the public feeds. Pure functions: raw response in, Observations out.
-import { agreedCf1, cellIdFor, epaCorrectPm25, SOURCES, type FireStatus, type Observation } from "@sylvia/core";
+import { agreedCf1, cellIdFor, epaCorrectPm25, FIRE_DANGER, fireDangerFromGridcode, SOURCES, type FireStatus, type Observation } from "@sylvia/core";
 
 const HOUR = 3600;
 const point = (lon: number, lat: number) => ({ type: "Point" as const, coordinates: [round(lon, 4), round(lat, 4)] as [number, number] });
@@ -33,6 +33,30 @@ export function parseFirmsCsv(csv: string): Observation[] {
       };
     })
     .filter((o) => Number.isFinite(o.location.coordinates[0]) && Number.isFinite(o.location.coordinates[1]));
+}
+
+/** FIRMS answers 200 with a plain-text message when the key is wrong or over its limit. */
+export const isFirmsCsv = (body: string) => body.trimStart().startsWith("latitude");
+
+/** ArcGIS and GeoServer can answer 200 with an error body, which must not be read as "nothing there". */
+export const hasFeatures = (body: unknown): body is { features: never[] } => Array.isArray((body as { features?: unknown } | null)?.features);
+
+/** One town's official fire danger from CWFIS. Places the forest map doesn't rate return nothing. */
+export function parseFireDanger(town: { name: string; lat: number; lon: number }, fc: { features?: { properties: { GRIDCODE: number } }[] }, now: string): Observation | undefined {
+  const code = fc.features?.[0]?.properties.GRIDCODE;
+  const level = code === undefined ? undefined : fireDangerFromGridcode(code);
+  if (!level) return undefined;
+  return {
+    id: `fdr:${town.name.toLowerCase().replace(/\W+/g, "-")}`,
+    cellId: cellIdFor(town),
+    kind: "fire-danger",
+    source: SOURCES.cwfis,
+    location: point(town.lon, town.lat),
+    observedAt: now,
+    value: FIRE_DANGER.indexOf(level),
+    label: town.name,
+    ttl: 48 * HOUR,
+  };
 }
 
 interface GeoJsonFeature<P> {
@@ -152,7 +176,7 @@ export function parsePurpleAir(body: { fields?: string[]; data?: (number | null)
       observedAt: new Date(r.seen * 1000).toISOString(),
       value: round(r.pm, 1),
       props: { corrected: "US EPA" },
-      ttl: 2 * HOUR,
+      ttl: 6 * HOUR,
     }));
 }
 

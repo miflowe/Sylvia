@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellIdFor, distanceKm, isValidLatLon, matchCurated, pointInArea, roundForSighting } from "./geo";
+import { cellIdFor, distanceKm, isValidLatLon, matchCurated, parseLatLon, pointInArea, roundForSighting } from "./geo";
 
 describe("geo", () => {
   it("rounds sightings to about 1 km", () => {
@@ -36,5 +36,15 @@ describe("pointInArea", () => {
     const hole = [[-119.6, 50.4], [-119.4, 50.4], [-119.4, 50.6], [-119.6, 50.6], [-119.6, 50.4]];
     expect(pointInArea({ lat: 50.5, lon: -119.5 }, { type: "Polygon", coordinates: [square[0]!, hole] })).toBe(false);
     expect(pointInArea({ lat: 50.5, lon: -119.5 }, { type: "MultiPolygon", coordinates: [[hole], square] })).toBe(true);
+  });
+});
+
+describe("parseLatLon", () => {
+  it("reads coordinates and rejects missing, blank or impossible ones", () => {
+    expect(parseLatLon("50.67", "-120.33")).toEqual({ lat: 50.67, lon: -120.33 });
+    expect(parseLatLon("50.67", null)).toBeUndefined();
+    expect(parseLatLon("", "-120")).toBeUndefined();
+    expect(parseLatLon("abc", "-120")).toBeUndefined();
+    expect(parseLatLon("120", "-120")).toBeUndefined();
   });
 });

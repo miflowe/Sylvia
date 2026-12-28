@@ -2,8 +2,10 @@
 
 Single source of truth for where the build is. Updated after every chunk.
 
-**Current step:** All Claude build steps done; waiting on team inputs
-**Next action (Claude):** none queued; deck v20 and the demo script cover the current app. Open follow-up: Sprout look-alike confirm step (Norway maple). **Team:** fill the deck's [placeholders] from interview findings (slide 8 validation, slide 10 prices, cover/roadmap team names, slide 9 video links), then film with `docs/kits/video-scripts.md`. Open items: sign-in (waits on the $5k-credit tenant), iPhone push test.
+**Current step:** Reliability pass done (2026-12-28). Next is narrowing the app, which needs the user's decision.
+**Next action (Claude):** ask the user about narrowing the app to one job and which organization to pilot with; don't add features before that. `docs/decisions.md` still describes the old competition (Jan 8, Launch path): update it only once the user confirms the new plan.
+**Competition changed (official rules dated 2026-11-04, https://aka.ms/ImagineCup2027TCs):** deadline **Feb 28, 2027, 23:59 CST** on Award Force; the startup must be a for-profit legal entity founded on or after Nov 2, 2024; 10 Azure services with at least $1 of use each on the startup's own subscription; deck, 2-3 min demo video, architecture diagram, written answers.
+**Team:** incorporate, register on Award Force, start interviews, find a pilot organization. PurpleAir credit has been used up since 2026-11-08: top it up, or decide to hide the sensors.
 
 ## Build order
 - [x] 1 Foundation
@@ -103,3 +105,5 @@ Single source of truth for where the build is. Updated after every chunk.
 - 2026-10-26: Step 3 complete and live (saved scans, sightings, garden centres).
 - 2026-10-26: Step 3 core live: Sprout identifies, judges and suggests swaps on Azure. Local dev: `node scripts/dev-env.mjs` fills `apps/web/.env.local`; Pl@ntNet key also in azd env.
 - 2026-10-26: Step 2 done. First import: barberry look-alikes in CA-ON = black chokeberry, common ninebark, kinnikinnick.
+- 2026-10-30: Phones keep the phone layout in landscape and "Desktop site" mode (width queries also check the device width; a note asks people to turn Desktop site off). FireSmart checklist: only the progress card shows; "Show the 15 steps" opens five zone rows.
+- 2026-12-28: Reliability pass. Found: PurpleAir out of credit since Nov 8 with every run logged as a success; CWFIS down (HTTP 502) and failures cached for an hour; a failed evacuation feed looked like "no notices"; "clear dry leaves" advice in December; missing coordinates answered for longitude 0; "the air is clear" with no station. Now: every feed run is recorded in `feedHealth` (`packages/core/src/feedHealth.ts`), `checkFeeds` logs `FEED_DOWN`/`FEED_CHECK` every 15 min and Azure Monitor emails BUDGET_ALERT_EMAIL; screens say "unavailable", never "none", and Alerts lists checks that aren't running (`/api/feeds`); official feeds are read separately; fire danger for 10 pilot towns is saved every 3 h (kept 48 h) as the last known reading; failures retry after 2 min; the weekly step is chosen by rules (`nextStep.ts`), not AI; Sprout opens on the home province. PurpleAir now reads every 3 h in clean air and every 15 min in poor air (its credit lasted 11 days at every 15 min). 47/47 e2e.

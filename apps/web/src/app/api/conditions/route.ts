@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isValidLatLon, RegionCodeSchema } from "@sylvia/core";
+import { parseLatLon, RegionCodeSchema } from "@sylvia/core";
 import { getConditions } from "@/server/conditions";
 
 export const runtime = "nodejs";
@@ -8,8 +8,8 @@ export const dynamic = "force-dynamic";
 /** GET ?lat=&lon=&name=&region=&sensitive=1: local fire, smoke, air and weather conditions. Nothing is stored. */
 export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
-  const at = { lat: Number(q.get("lat")), lon: Number(q.get("lon")) };
-  if (!isValidLatLon(at)) return NextResponse.json({ error: "Send lat and lon." }, { status: 400 });
+  const at = parseLatLon(q.get("lat"), q.get("lon"));
+  if (!at) return NextResponse.json({ error: "Send lat and lon." }, { status: 400 });
   const region = RegionCodeSchema.safeParse(q.get("region"));
   const name = (q.get("name") ?? "Your home").slice(0, 80);
   try {

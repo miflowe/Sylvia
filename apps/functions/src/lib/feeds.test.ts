@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseAqhi, parseBcFires, parseCwfisPerimeters, parseFirmsCsv, parseOntarioFires, parsePurpleAir } from "./feeds";
+import { hasFeatures, isFirmsCsv, parseAqhi, parseBcFires, parseCwfisPerimeters, parseFireDanger, parseFirmsCsv, parseOntarioFires, parsePurpleAir } from "./feeds";
 
 describe("FIRMS", () => {
   const csv = `latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_ti5,frp,daynight
@@ -88,5 +88,27 @@ describe("named fires", () => {
       ["Thunder Bay 91", "Being monitored"],
       ["Red Lake 12", "Under control"],
     ]);
+  });
+});
+
+describe("broken answers", () => {
+  it("doesn't mistake an error message for an empty result", () => {
+    expect(isFirmsCsv("latitude,longitude\n")).toBe(true);
+    expect(isFirmsCsv("Invalid MAP_KEY.")).toBe(false);
+    expect(hasFeatures({ type: "FeatureCollection", features: [] })).toBe(true);
+    expect(hasFeatures({ error: { code: 400 } })).toBe(false);
+    expect(hasFeatures(null)).toBe(false);
+  });
+});
+
+describe("fire danger for towns", () => {
+  const town = { name: "Sioux Lookout", lat: 50.1, lon: -91.92 };
+  it("keeps the level, town and time", () => {
+    expect(parseFireDanger(town, { features: [{ properties: { GRIDCODE: 2 } }] }, "2026-07-01T00:00:00Z")).toMatchObject({
+      id: "fdr:sioux-lookout", kind: "fire-danger", value: 2, label: "Sioux Lookout", observedAt: "2026-07-01T00:00:00Z",
+    });
+  });
+  it("skips places that aren't rated", () => {
+    expect(parseFireDanger(town, { features: [] }, "2026-07-01T00:00:00Z")).toBeUndefined();
   });
 });

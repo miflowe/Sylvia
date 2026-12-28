@@ -21,6 +21,13 @@ export function isValidLatLon(p: Partial<LatLon>): p is LatLon {
   );
 }
 
+/** Coordinates from a web address. Missing or blank values are rejected: Number(null) is 0, which is a real place. */
+export function parseLatLon(lat: string | null, lon: string | null): LatLon | undefined {
+  if (!lat?.trim() || !lon?.trim()) return undefined;
+  const at = { lat: Number(lat), lon: Number(lon) };
+  return isValidLatLon(at) ? at : undefined;
+}
+
 export function distanceKm(a: LatLon, b: LatLon): number {
   const R = 6371;
   const rad = (d: number) => (d * Math.PI) / 180;

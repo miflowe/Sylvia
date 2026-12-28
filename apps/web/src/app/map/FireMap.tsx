@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type * as Atlas from "azure-maps-control";
-import { buildTimeline, replayAt, type Alert, type Place, type ReplayTimeline } from "@sylvia/core";
+import { buildTimeline, replayAt, type Alert, type Place, type FeedId, type ReplayTimeline } from "@sylvia/core";
 import { DetailCard, type Selected } from "./DetailCard";
 import { HEAT_AGE, TimeBar } from "./TimeBar";
 import { ReplayAlert, ReplayBar, ReplayHeader } from "./ReplayBar";
@@ -21,6 +21,11 @@ const LAYERS: { id: LayerId; label: string; swatch: string }[] = [
   { id: "nodes", label: "Sylvia Nodes", swatch: "var(--pine)" },
   { id: "sightings", label: "Invasive sightings", swatch: "var(--moss)" },
 ];
+
+// The feeds behind each layer. A layer with a broken feed says "unavailable" instead of a count that looks like "none".
+const LAYER_FEEDS: Partial<Record<LayerId, FeedId[]>> = {
+  evac: ["bc-orders", "alert-ready"], named: ["fires"], fires: ["cwfis"], hotspots: ["firms"], aqhi: ["aqhi"], pm25: ["purpleair"],
+};
 
 // Microsoft's prebuilt SDK, copied into public/ by scripts/copy-atlas.mjs (bundling it breaks under Turbopack).
 const ATLAS_VERSION = "3.7.4";
@@ -81,6 +86,7 @@ export function FireMap() {
   const ring = useRef<Atlas.source.DataSource | undefined>(undefined);
   const [visible, setVisible] = useState<Record<LayerId, boolean>>({ evac: true, named: true, reports: true, fires: true, hotspots: true, aqhi: true, pm25: true, nodes: true, sightings: true });
   const [counts, setCounts] = useState<Partial<Record<LayerId, number>>>({});
+  const [down, setDown] = useState<FeedId[]>([]);
   const [selected, setSelected] = useState<Selected | undefined>();
   const [status, setStatus] = useState("Loading the map…");
   const [heatHours, setHeatHours] = useState(24);
@@ -311,6 +317,7 @@ export function FireMap() {
               next[id] = body[id].features.length;
             }
             setCounts(next);
+            setDown(((body.down ?? []) as { id: FeedId }[]).map((d) => d.id));
             setStatus("");
           } catch (err) {
             setStatus(err instanceof Error && err.message ? err.message : "Couldn't load map data.");
@@ -461,7 +468,11 @@ export function FireMap() {
           >
             <span className={styles.swatch} style={{ background: l.swatch }} aria-hidden="true" />
             {l.label}
-            {counts[l.id] !== undefined && <span className={styles.count}>{counts[l.id]}</span>}
+            {LAYER_FEEDS[l.id]?.some((f) => down.includes(f)) ? (
+              <span className={styles.unavailable}>{counts[l.id] ? `${counts[l.id]} · may be out of date` : "unavailable"}</span>
+            ) : (
+              counts[l.id] !== undefined && <span className={styles.count}>{counts[l.id]}</span>
+            )}
           </button>
         ))}
         <button type="button" className={styles.chip} aria-pressed={smokeOn} onClick={() => setSmokeOn((s) => !s)}>

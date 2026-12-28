@@ -11,7 +11,7 @@ param location string = 'canadacentral'
 @description('Azure Maps has a short list of regions, and Azure for Students only allows five; westus2 is in both. Maps stores no user data.')
 param mapsLocation string = 'westus2'
 
-@description('Email for the monthly budget alert. Leave empty to skip the budget.')
+@description('Email for the monthly budget alert and feed-outage alarms. Leave empty to skip both.')
 param budgetAlertEmail string = ''
 
 @description('Monthly budget in the subscription currency.')
@@ -65,6 +65,7 @@ module resources 'resources.bicep' = {
     location: location
     mapsLocation: mapsLocation
     tags: tags
+    alertEmail: budgetAlertEmail
     enableCosmos: enableCosmos
     cosmosLocation: cosmosLocation
     webImage: webImage

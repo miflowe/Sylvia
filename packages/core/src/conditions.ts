@@ -4,21 +4,28 @@ type Src = { name: string; url: string };
 
 /** Everything the Home screen shows for one place. Every part carries its source and time. */
 import type { SmokeForecast } from "./smoke";
+import type { FeedId } from "./feedHealth";
+import type { NextStep } from "./nextStep";
 
 export interface Conditions {
   at: { lat: number; lon: number };
   regionCode?: string;
-  fireDanger: { level: FireDanger; source: Src } | { level: null; reason: string; source: Src };
+  /** `lastKnown` is set when the official source can't be reached: an earlier reading from a town nearby. */
+  fireDanger: { level: FireDanger; source: Src; observedAt?: string; lastKnown?: { place: string } } | { level: null; reason: string; source: Src; unreachable?: boolean };
   aqhi?: { value: number; risk: string; message: string; station: string; distanceKm: number; observedAt: string; source: Src };
   pm25?: { median: number; label: string; sensors: number; observedAt: string; source: Src };
   pm25Note?: string;
+  /** Sources that have stopped working. Their readings are unavailable, which is not the same as "none nearby". */
+  down?: { id: FeedId; label: string; lastOkAt?: string }[];
   hotspots: { count: number; nearestKm?: number; latestAt?: string; radiusKm: number; source: Src };
   fires: { count: number; nearestKm?: number; areaHa?: number; lastSeen?: string; radiusKm: number; source: Src };
-  weather?: { tempC: number; humidity: number; windKmh: number; windFrom: string; observedAt: string; source: Src };
+  weather?: { tempC: number; humidity: number; windKmh: number; windFrom: string; snowCm?: number; observedAt: string; source: Src };
   /** Wildfire smoke forecast for the next 2 days (ECCC FireWork). */
   smoke?: SmokeForecast;
   /** Sylvia's plain-language summary (persona voice; this is not an alert). */
   summary?: string;
+  /** One thing to do now, chosen by rules (nextStep.ts), not by AI. */
+  step?: NextStep;
   generatedAt: string;
 }
 
@@ -37,16 +44,30 @@ export function compass(deg: number): string {
 /** The facts Sylvia may use in her Home summary. */
 export function conditionsFacts(c: Conditions, placeName: string, sensitive: boolean): string {
   const lines = [`Place: ${placeName}.`];
-  lines.push(c.fireDanger.level ? `Official fire danger: ${c.fireDanger.level} (Natural Resources Canada).` : `Official fire danger: ${c.fireDanger.reason}.`);
-  if (c.aqhi) lines.push(`Air Quality Health Index: ${c.aqhi.value} (${c.aqhi.risk} risk) at ${c.aqhi.station}, ${c.aqhi.distanceKm} km away. Advice: ${c.aqhi.message}`);
-  if (c.pm25) lines.push(`Street-level PM2.5 from ${c.pm25.sensors} sensors: ${c.pm25.median} µg/m³ (${c.pm25.label}).`);
+  const fd = c.fireDanger;
+  const isDown = (id: FeedId) => c.down?.some((d) => d.id === id);
   lines.push(
-    c.hotspots.count
+    !fd.level
+      ? `Official fire danger: unknown. ${fd.reason}.`
+      : fd.lastKnown
+        ? `Official fire danger: the last reading available was ${fd.level} at ${fd.lastKnown.place} on ${fd.observedAt?.slice(0, 10)}. It may have changed; say it is an earlier reading.`
+        : `Official fire danger: ${fd.level} (Natural Resources Canada).`,
+  );
+  if (c.aqhi) lines.push(`Air Quality Health Index: ${c.aqhi.value} (${c.aqhi.risk} risk) at ${c.aqhi.station}, ${c.aqhi.distanceKm} km away. Advice: ${c.aqhi.message}`);
+  else if (!c.pm25) lines.push("Air quality right now: no reading near this home, so it is unknown. Never describe the air as clean, clear or good. The smoke forecast is a forecast, not a reading.");
+  if (c.pm25) lines.push(`Street-level PM2.5 from ${c.pm25.sensors} sensors: ${c.pm25.median} µg/m³ (${c.pm25.label}).`);
+  else if (isDown("purpleair")) lines.push("Street-level smoke sensors: unavailable right now, so sensor smoke is unknown.");
+  lines.push(
+    isDown("firms")
+      ? "Satellite heat detections: unavailable right now, so heat nearby is unknown. Do not say there is none."
+      : c.hotspots.count
       ? `Satellite heat detections within ${c.hotspots.radiusKm} km in the last 24 hours: ${c.hotspots.count}, nearest about ${c.hotspots.nearestKm} km. These are unconfirmed and can include other heat sources.`
       : `No satellite heat detections within ${c.hotspots.radiusKm} km in the last 24 hours.`,
   );
   lines.push(
-    c.fires.count
+    isDown("cwfis")
+      ? "Mapped fire areas: unavailable right now, so this is unknown. Do not say there are none."
+      : c.fires.count
       ? `Mapped fire areas within ${c.fires.radiusKm} km this season: ${c.fires.count}, nearest about ${c.fires.nearestKm} km (last active ${c.fires.lastSeen?.slice(0, 10)}).`
       : `No mapped fire areas within ${c.fires.radiusKm} km.`,
   );

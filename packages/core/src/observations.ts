@@ -3,7 +3,7 @@
  * scales used to describe them. Every observation keeps its source and time.
  */
 
-export type ObservationKind = "hotspot" | "fire-perimeter" | "named-fire" | "aqhi" | "pm25" | "node";
+export type ObservationKind = "hotspot" | "fire-perimeter" | "named-fire" | "fire-danger" | "aqhi" | "pm25" | "node";
 
 export interface Observation {
   id: string;
@@ -38,6 +38,20 @@ export type FireStatus = "Out of control" | "Being held" | "Under control" | "Be
 export const PILOT_AREAS = [
   { id: "nw-ontario", name: "Northwestern Ontario", regionCode: "CA-ON", bbox: [-95.2, 48.2, -88.5, 51.0] },
   { id: "kamloops-okanagan", name: "Kamloops–Okanagan", regionCode: "CA-BC", bbox: [-120.8, 49.0, -119.0, 51.0] },
+] as const;
+
+/** Towns whose official fire danger is saved every 3 hours, so an outage shows the last reading instead of nothing. */
+export const FIRE_DANGER_TOWNS = [
+  { name: "Kamloops", lat: 50.67, lon: -120.33 },
+  { name: "Kelowna", lat: 49.89, lon: -119.5 },
+  { name: "Vernon", lat: 50.27, lon: -119.27 },
+  { name: "Penticton", lat: 49.5, lon: -119.59 },
+  { name: "Merritt", lat: 50.11, lon: -120.79 },
+  { name: "Kenora", lat: 49.77, lon: -94.49 },
+  { name: "Dryden", lat: 49.78, lon: -92.84 },
+  { name: "Sioux Lookout", lat: 50.1, lon: -91.92 },
+  { name: "Fort Frances", lat: 48.61, lon: -93.4 },
+  { name: "Thunder Bay", lat: 48.38, lon: -89.25 },
 ] as const;
 
 /** Rough provincial bounds for Ontario and BC: [west, south, east, north]. */

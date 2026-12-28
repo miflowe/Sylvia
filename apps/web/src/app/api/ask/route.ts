@@ -60,7 +60,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ answer: ASK_FALLBACK, used: [], ruled: true });
     }
 
-    const used: Used[] = [c.fireDanger.source];
+    const used: Used[] = c.fireDanger.level ? [{ ...c.fireDanger.source, observedAt: c.fireDanger.observedAt }] : [];
     if (c.aqhi) used.push({ ...c.aqhi.source, observedAt: c.aqhi.observedAt });
     if (c.pm25) used.push({ ...c.pm25.source, observedAt: c.pm25.observedAt });
     if (c.smoke) used.push({ ...c.smoke.source, observedAt: c.smoke.issuedAt });

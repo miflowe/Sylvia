@@ -18,7 +18,9 @@ test("first visit asks where home is, then shows conditions", async ({ page }) =
 test("map loads layers with counts", async ({ page }) => {
   await withHome(page);
   await page.goto("/map");
-  await expect(page.locator('[aria-label="Map layers"] button', { hasText: /Fire areas\s*\d+/ })).toBeVisible();
+  await expect(page.locator('[aria-label="Map layers"] button', { hasText: /Air quality\s*\d+/ })).toBeVisible();
+  // A count, or "unavailable" while the source is down. Never a silent zero.
+  await expect(page.locator('[aria-label="Map layers"] button', { hasText: /Fire areas\s*(\d+|unavailable)/ })).toBeVisible();
 });
 
 test("map replay plays the fire, from an unverified advisory to the official order", async ({ page }) => {

@@ -14,7 +14,7 @@ interface Answer {
 const short = (name: string) => name.match(/\(([^)]+)\)\s*$/)?.[1] ?? name;
 
 /** A question box under Sylvia's summary. Answers come only from the live readings for this home. */
-export function AskSylvia({ place, sensitive }: { place: Place; sensitive: boolean }) {
+export function AskSylvia({ place, sensitive, summary }: { place: Place; sensitive: boolean; summary?: string }) {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<Answer | undefined>();
   const [busy, setBusy] = useState(false);
@@ -48,6 +48,7 @@ export function AskSylvia({ place, sensitive }: { place: Place; sensitive: boole
   return (
     <section className={styles.ask} aria-labelledby="ask-title">
       <h2 id="ask-title" className={styles.askTitle}>Ask Sylvia</h2>
+      {summary && !answer && !busy && <p className={styles.askSummary}>{summary}</p>}
       <form
         className={styles.askForm}
         onSubmit={(e) => {

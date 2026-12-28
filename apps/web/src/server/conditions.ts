@@ -17,6 +17,7 @@ import {
 import { container } from "./cosmos";
 import { feedsDown } from "./feeds";
 import { isSafeText, writeSummary } from "./foundry";
+import { noticesFor } from "./officials";
 import { smokeForecast } from "./smoke";
 
 const HOTSPOT_KM = 50;
@@ -125,7 +126,7 @@ async function weather(at: LatLon): Promise<Conditions["weather"]> {
 
 export async function getConditions(at: LatLon, placeName: string, regionCode: string | undefined, sensitive: boolean, withSummary = true): Promise<Conditions> {
   const dayAgo = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-  const [danger, wx, hotspots, perimeters, aqhis, pms, down, smoke] = await Promise.all([
+  const [danger, wx, hotspots, perimeters, aqhis, pms, down, notices, smoke] = await Promise.all([
     fireDanger(at),
     weather(at),
     near("hotspot", at, HOTSPOT_KM),
@@ -133,6 +134,7 @@ export async function getConditions(at: LatLon, placeName: string, regionCode: s
     near("aqhi", at, AQHI_KM),
     near("pm25", at, PM_KM),
     feedsDown(),
+    noticesFor(at).catch((e) => (console.error("Evacuation notices unavailable", e), undefined)),
     // The model runs twice a day, so an hour-old forecast is still current.
     cached(`smoke:${gridKey(at)}`, 60 * 60 * 1000, () => smokeForecast(at).catch(() => undefined), { staleMs: 12 * 3600 * 1000 }),
   ]);
@@ -141,6 +143,9 @@ export async function getConditions(at: LatLon, placeName: string, regionCode: s
   const fires = perimeters.sort((a, b) => km(at, a) - km(at, b));
   const station = aqhis.sort((a, b) => km(at, a) - km(at, b))[0];
   const freshPm = pms.filter((p) => p.observedAt >= new Date(Date.now() - PM_FRESH_H * 3600 * 1000).toISOString());
+
+  // If the notices can't be read, say so: silence would look like "no orders".
+  if (!notices) down.push({ id: "alert-ready", label: "Evacuation notices", state: "down" });
 
   const c: Conditions = {
     at,
@@ -163,6 +168,7 @@ export async function getConditions(at: LatLon, placeName: string, regionCode: s
     },
     weather: wx,
     smoke,
+    ...(notices?.length ? { notices } : {}),
     ...(down.length ? { down: down.map(({ id, label, lastOkAt }) => ({ id, label, ...(lastOkAt ? { lastOkAt } : {}) })) } : {}),
     generatedAt: new Date().toISOString(),
   };
@@ -193,7 +199,8 @@ export async function getConditions(at: LatLon, placeName: string, regionCode: s
   c.summary = await cached(`sum:${gridKey(at)}:${sensitive}`, 30 * 60 * 1000, async () => {
     try {
       const text = await writeSummary(conditionsFacts(c, placeName, sensitive));
-      return !findForbiddenClaims(text) && (await isSafeText(text)) ? text : undefined;
+      // Readings can't promise safety, so a summary that does is dropped, even though the prompt forbids it.
+      return !findForbiddenClaims(text) && !/\b(safe|safely|no risk)\b/i.test(text) && (await isSafeText(text)) ? text : undefined;
     } catch (e) {
       console.warn("Summary failed", e);
       return undefined;

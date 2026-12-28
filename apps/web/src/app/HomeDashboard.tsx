@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { FIRE_DANGER, SMOKE_THRESHOLDS, smokeLine, SOURCES, timeZoneFor, type Conditions, type FeedId, type NextStep, type Place, type SmokeForecast } from "@sylvia/core";
-import { Icon, type IconName } from "@/components/Icon";
-import { ScreenHeader } from "@/components/ScreenHeader";
+import { FIRE_DANGER, homeOutlook, SMOKE_THRESHOLDS, smokeLine, SOURCES, timeZoneFor, type Conditions, type FeedId, type HomeNotice, type NextStep, type Place, type SmokeForecast } from "@sylvia/core";
+import { Icon } from "@/components/Icon";
+import { HillScene, useHill } from "@/components/HillScene";
 import { Sheet } from "@/components/Sheet";
 import { syncAlerts } from "@/lib/alerts";
 import { getLocation } from "@/lib/device";
@@ -37,12 +37,9 @@ function ago(iso?: string): string {
   return new Date(iso).toLocaleDateString("en-CA", { month: "short", day: "numeric" });
 }
 
-/** "Environment and Climate Change Canada (AQHI)" → "AQHI", for tight spaces; the full name is one tap away. */
-const shortSource = (name: string) => name.match(/\(([^)]+)\)\s*$/)?.[1] ?? name;
-
 const isDown = (c: Conditions, id: FeedId) => !!c.down?.some((d) => d.id === id);
 
-type Detail = "air" | "fire" | "weather" | "smoke" | "forecast";
+type Detail = "air" | "fire" | "weather" | "danger" | "forecast";
 
 export function HomeDashboard() {
   const [place, setPlace] = useState<Place | undefined>();
@@ -89,177 +86,184 @@ export function HomeDashboard() {
     syncAlerts(p, sensitive).catch(() => {});
   };
 
-  // Before the saved place is read, show the loading shape so the first paint isn't blank.
-  if (!ready) return <Skeleton />;
+  if (!ready) return <Loading />;
   if (!place || picking) return <PlacePicker onChoose={choose} onCancel={place ? () => setPicking(false) : undefined} />;
 
   const c = conditions;
-  return (
-    <>
-      <ScreenHeader
-        caption="Your home"
-        title={
-          <button type="button" className={styles.place} onClick={() => setPicking(true)} aria-label={`${place.name}. Change place`}>
-            <span>{place.name}</span>
-            <Icon name="chevronDown" size={22} />
-          </button>
-        }
-        action={
-          <Link href="/alerts" className="iconButton" aria-label="Alerts">
-            <Icon name="bell" />
-          </Link>
-        }
-      >
-        {sensitive && (
-          <Link href="/profile" className={styles.chip}>
-            <Icon name="heart" size={16} /> Sensitive to smoke: earlier smoke advice
-          </Link>
-        )}
-      </ScreenHeader>
+  if (!c) return <Loading place={place} error={error} onChange={() => setPicking(true)} onRetry={() => refresh(place, sensitive)} />;
+  return <Hillside c={c} place={place} sensitive={sensitive} loading={loading} detail={detail} setDetail={setDetail} onChange={() => setPicking(true)} />;
+}
 
-      {error && (
-        <section className="card" role="alert">
-          <p>{error}</p>
-          <button type="button" className="btn btnOutline" style={{ marginTop: 12 }} onClick={() => refresh(place, sensitive)}>
+function PlaceBar({ name, onChange, right }: { name: string; onChange: () => void; right?: string }) {
+  return (
+    <div className={styles.placeBar}>
+      <button type="button" className={styles.place} onClick={onChange} aria-label={`${name}. Change place`}>
+        <span>{name}</span>
+        <Icon name="chevronDown" size={18} />
+      </button>
+      {right && <span>{right}</span>}
+    </div>
+  );
+}
+
+/** The hill while readings load, or when they couldn't. */
+function Loading({ place, error, onChange, onRetry }: { place?: Place; error?: string; onChange?: () => void; onRetry?: () => void }) {
+  useHill({ mood: "calm", night: false, snow: false });
+  return (
+    <div className={styles.home}>
+      <HillScene mood="calm" night={false}>
+        {place && onChange && <PlaceBar name={place.name} onChange={onChange} />}
+        {place && (
+          <div aria-live="polite">
+            <h1 className={styles.title}>{error ? "I couldn't check just now." : `Checking near ${place.name}…`}</h1>
+            {error && <p className={styles.sub}>{error}</p>}
+          </div>
+        )}
+      </HillScene>
+      <div className={styles.low}>
+        {error && (
+          <button type="button" className={styles.action} onClick={onRetry}>
             Try again
           </button>
-        </section>
-      )}
+        )}
+      </div>
+    </div>
+  );
+}
 
-      {!c && !error && (
-        <>
-          <p className="sr-only" aria-live="polite">Checking conditions near {place.name}…</p>
-          <Skeleton />
-        </>
-      )}
+const STEP_KEY = "sylvia.step";
+const WEEK_MS = 7 * 24 * 3600 * 1000;
 
-      {c && (
-        <>
-          <div className={styles.cols}>
-          <div className={styles.colMain}>
-          {c.fireDanger.level && <FireDangerHero c={c} />}
+function Hillside({ c, place, sensitive, loading, detail, setDetail, onChange }: { c: Conditions; place: Place; sensitive: boolean; loading: boolean; detail?: Detail; setDetail: (d?: Detail) => void; onChange: () => void }) {
+  const look = homeOutlook(c, sensitive);
+  const snow = (c.weather?.snowCm ?? 0) >= 2;
+  useHill({ mood: look.mood, night: look.night, snow });
+  const [doneStep, setDoneStep] = useState(() => load<{ id: string; at: number }>(STEP_KEY));
+  const stepDone = !!c.step && doneStep?.id === c.step.id && Date.now() - doneStep.at < WEEK_MS;
+  const toggleStep = () => {
+    const next = stepDone || !c.step ? undefined : { id: c.step.id, at: Date.now() };
+    save(STEP_KEY, next ?? null);
+    setDoneStep(next);
+  };
+  const noNotices = isDown(c, "alert-ready") || (c.regionCode === "CA-BC" && isDown(c, "bc-orders"));
+  const notice = c.notices?.[0];
+  const local = localFireSource(c);
 
-          {c.smoke && <SmokeForecastCard f={c.smoke} place={place} sensitive={sensitive} onOpen={() => setDetail("forecast")} />}
-
-          {(c.summary || c.step) && (
-            <section className={styles.sylvia} aria-live="polite">
-              <span className={styles.avatar} aria-hidden="true">
-                <Icon name="leaf" size={20} />
-              </span>
-              <div>
-                <p className={styles.sylviaLabel}>Sylvia says</p>
-                {c.summary && <p>{c.summary}</p>}
-                {c.step && <StepCard step={c.step} />}
-              </div>
-            </section>
-          )}
-
-          {!c.fireDanger.level && <FireDangerMissing c={c} />}
-
+  return (
+    <>
+      <div className={styles.home}>
+        <HillScene mood={look.mood} night={look.night} lit={stepDone} wind={c.weather && { kmh: c.weather.windKmh, from: c.weather.windFrom }}>
+          <PlaceBar name={place.name} onChange={onChange} right={c.weather && `${c.weather.tempC}°`} />
+          <div aria-live="polite">
+            {look.hi && <p className={styles.hi}>{look.hi}</p>}
+            <h1 className={styles.title}>{look.title}</h1>
+            <p className={styles.sub}>{look.sub}</p>
           </div>
-          <div className={styles.colSide}>
-          <AskSylvia place={place} sensitive={sensitive} />
+        </HillScene>
 
-          <div className={styles.tiles}>
-            <Tile
-              icon="wind"
-              tone="sky"
+        <div className={styles.low}>
+          {notice && <NoticeActions n={notice} />}
+          {noNotices && !notice && (
+            <p className={styles.warn}>
+              Evacuation notices can&apos;t be checked right now. Look at {local ? <a href={local.url} target="_blank" rel="noreferrer">{local.name}</a> : "your local official sources"} instead.
+            </p>
+          )}
+          {c.step && notice?.kind !== "order" && <StepCard step={c.step} done={stepDone} onToggle={toggleStep} />}
+
+          <ul className={styles.rows}>
+            <Row
               label="Air quality"
-              value={c.aqhi ? String(c.aqhi.value) : "–"}
-              unit={c.aqhi ? `${c.aqhi.risk} risk` : isDown(c, "aqhi") ? "Not available right now" : "No station"}
-              foot={c.aqhi ? `${shortSource(c.aqhi.source.name)} · ${ago(c.aqhi.observedAt)}` : "Within 120 km"}
+              value={c.aqhi ? `${Math.round(c.aqhi.value)}, ${c.aqhi.risk.toLowerCase()} risk` : isDown(c, "aqhi") ? "Not available right now" : "No station near you"}
+              foot={c.aqhi ? `Environment Canada, ${ago(c.aqhi.observedAt)}` : c.pm25 ? `Sensors nearby read ${c.pm25.median} µg/m³` : ""}
               onOpen={() => setDetail("air")}
             />
-            <Tile
-              icon="flame"
-              tone="ember"
-              label="Fire nearby"
-              value={isDown(c, "firms") && !c.hotspots.count ? "–" : String(c.hotspots.count)}
-              unit={isDown(c, "firms") ? "Heat data is out of date" : `heat in ${c.hotspots.radiusKm} km`}
-              foot={isDown(c, "cwfis") ? "Fire areas not available" : `${c.fires.count} fire area${c.fires.count === 1 ? "" : "s"} in ${c.fires.radiusKm} km`}
+            <Row
+              label="Smoke forecast"
+              value={!c.smoke ? "Not available right now" : { none: "None for 2 days", light: "Light", moderate: "Moderate", heavy: "Heavy" }[c.smoke.level]}
+              foot={c.smoke ? `Environment Canada, ${ago(c.smoke.issuedAt)}` : ""}
+              onOpen={c.smoke ? () => setDetail("forecast") : undefined}
+            />
+            <Row
+              label="Heat nearby"
+              value={isDown(c, "firms") && !c.hotspots.count ? "Not available right now" : c.hotspots.count ? `${c.hotspots.count}, nearest ${Math.round(c.hotspots.nearestKm ?? 0)} km` : `None within ${c.hotspots.radiusKm} km`}
+              foot={isDown(c, "firms") ? "Heat data is out of date" : c.hotspots.count ? "NASA satellite, not confirmed" : "NASA satellite, last 24 hours"}
               onOpen={() => setDetail("fire")}
             />
-            <Tile
-              icon="thermometer"
-              tone="ember"
-              label="Weather"
-              value={c.weather ? `${c.weather.tempC}°` : "–"}
-              unit={c.weather ? `${c.weather.humidity}% · ${c.weather.windKmh} km/h ${c.weather.windFrom}` : "Unavailable"}
-              foot={c.weather ? `${shortSource(c.weather.source.name)} · ${ago(c.weather.observedAt)}` : ""}
-              onOpen={c.weather ? () => setDetail("weather") : undefined}
+            <Row
+              label="Fire danger"
+              value={c.fireDanger.level ? `${c.fireDanger.level}${c.fireDanger.lastKnown ? " (earlier)" : ""}` : c.fireDanger.unreachable ? "Not available right now" : "Not rated here"}
+              foot={c.fireDanger.level ? `Natural Resources Canada, ${ago(c.fireDanger.observedAt)}` : c.fireDanger.unreachable ? "The federal site isn't responding" : "Natural Resources Canada"}
+              onOpen={() => setDetail("danger")}
             />
-            <Tile
-              icon="sensor"
-              tone="sky"
-              label="Smoke sensors"
-              value={c.pm25 ? String(c.pm25.median) : "–"}
-              unit={c.pm25 ? `µg/m³ · ${c.pm25.label}` : isDown(c, "purpleair") ? "Not available right now" : "None within 10 km"}
-              foot={c.pm25 ? `${shortSource(c.pm25.source.name)} · ${ago(c.pm25.observedAt)}` : "Street-level PM2.5"}
-              onOpen={() => setDetail("smoke")}
-            />
-          </div>
-          </div>
-          </div>
+            {c.weather && (
+              <Row label="Wind" value={`${c.weather.windKmh} km/h from the ${WIND_FROM[c.weather.windFrom] ?? c.weather.windFrom}`} foot={`Open-Meteo, ${ago(c.weather.observedAt)}`} onOpen={() => setDetail("weather")} />
+            )}
+          </ul>
+
+          <AskSylvia place={place} sensitive={sensitive} summary={c.summary} />
 
           <p className={styles.footnote}>
-            Sylvia adds to official alerts and never replaces them. In an emergency, call 911. {loading ? "Updating…" : `Updated ${ago(c.generatedAt)}.`}{" "}
-            <a href="/terms">Safety notice</a>
+            {sensitive && (
+              <>
+                You get earlier smoke advice. <Link href="/profile">Change this</Link>.{" "}
+              </>
+            )}
+            Sylvia adds to official alerts and never replaces them. In an emergency, call 911. {loading ? "Updating…" : `Updated ${ago(c.generatedAt)}.`} <a href="/terms">Safety notice</a>
           </p>
+        </div>
+      </div>
 
-          <Sheet title={detailTitle[detail ?? "air"]} open={!!detail} onClose={() => setDetail(undefined)}>
-            {detail === "air" && <AirDetail c={c} />}
-            {detail === "fire" && <FireDetail c={c} />}
-            {detail === "weather" && <WeatherDetail c={c} />}
-            {detail === "smoke" && <SmokeDetail c={c} />}
-            {detail === "forecast" && c.smoke && <ForecastDetail f={c.smoke} place={place} sensitive={sensitive} />}
-          </Sheet>
-        </>
-      )}
+      <Sheet title={detailTitle[detail ?? "air"]} open={!!detail} onClose={() => setDetail(undefined)}>
+        {detail === "air" && <AirDetail c={c} />}
+        {detail === "fire" && <FireDetail c={c} />}
+        {detail === "weather" && c.weather && <WeatherDetail c={c} />}
+        {detail === "danger" && <DangerDetail c={c} />}
+        {detail === "forecast" && c.smoke && <ForecastDetail f={c.smoke} place={place} sensitive={sensitive} />}
+      </Sheet>
     </>
   );
 }
 
-function Skeleton() {
+const WIND_FROM: Record<string, string> = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
+const localFireSource = (c: Conditions) => (c.regionCode === "CA-BC" ? SOURCES.bcws : c.regionCode === "CA-ON" ? SOURCES.ontarioFires : undefined);
+
+/** An official notice covering this home: where to read it, and who to call. Never routes. */
+function NoticeActions({ n }: { n: HomeNotice }) {
   return (
+    <section className={styles.notice} aria-label="Official notice">
+      <a className={styles.action} href={n.url} target="_blank" rel="noreferrer">
+        Read the official {n.kind}
+      </a>
+      <ul className={styles.rows}>
+        <li className={styles.row}><span className={styles.rowLabel}>In danger now?</span><span className={styles.rowValue}><a href="tel:911">Call 911</a></span></li>
+        <li className={styles.row}><span className={styles.rowLabel}>{n.kind === "order" ? "Take with you" : "Pack now"}</span><span className={styles.rowValue}>Medications, ID, phone, pets</span></li>
+        <li className={styles.row}><span className={styles.rowLabel}>Issued</span><span className={styles.rowValue}>{ago(n.issuedAt)}<small>{n.source.name}</small></span></li>
+      </ul>
+    </section>
+  );
+}
+
+function Row({ label, value, foot, onOpen }: { label: string; value: string; foot?: string; onOpen?: () => void }) {
+  const body = (
     <>
-      <div className={`${styles.hero} ${styles.skeleton}`} aria-hidden="true" />
-      <div className={styles.tiles} aria-hidden="true">
-        {[0, 1, 2, 3].map((i) => <div key={i} className={`${styles.tile} ${styles.skeleton}`} />)}
-      </div>
+      <span className={styles.rowLabel}>{label}</span>
+      <span className={styles.rowValue}>
+        {value}
+        {foot && <small>{foot}</small>}
+      </span>
+      {onOpen && <Icon name="chevronRight" size={18} className={styles.rowMore} />}
     </>
   );
+  return <li>{onOpen ? <button type="button" className={styles.row} onClick={onOpen}>{body}</button> : <div className={styles.row}>{body}</div>}</li>;
 }
 
 const detailTitle: Record<Detail, string> = {
   air: "Air Quality Health Index",
   fire: "Fire activity",
   weather: "Weather now",
-  smoke: "Smoke sensors nearby",
+  danger: "Official fire danger",
   forecast: "Wildfire smoke forecast",
 };
-
-function Tile({ icon, tone, label, value, unit, foot, onOpen }: { icon: IconName; tone: "sky" | "ember"; label: string; value: string; unit: string; foot: string; onOpen?: () => void }) {
-  const body = (
-    <>
-      <span className={styles.tileHead}>
-        <span className={`${styles.tileIcon} ${styles[tone]}`}>
-          <Icon name={icon} size={18} />
-        </span>
-        <h2 className={styles.tileLabel}>{label}</h2>
-      </span>
-      <span className={styles.tileValue}>{value}</span>
-      <span className={styles.tileUnit}>{unit}</span>
-      {foot && <span className={styles.tileFoot}>{foot}</span>}
-    </>
-  );
-  return onOpen ? (
-    <button type="button" className={styles.tile} onClick={onOpen}>
-      {body}
-    </button>
-  ) : (
-    <div className={styles.tile}>{body}</div>
-  );
-}
 
 function Source({ s, at }: { s: { name: string; url: string }; at?: string }) {
   return (
@@ -270,14 +274,26 @@ function Source({ s, at }: { s: { name: string; url: string }; at?: string }) {
   );
 }
 
-function FireDangerHero({ c }: { c: Conditions }) {
+function DangerDetail({ c }: { c: Conditions }) {
   const fd = c.fireDanger;
-  const index = fd.level ? FIRE_DANGER.indexOf(fd.level) : -1;
-  if (!fd.level) return null;
+  const local = localFireSource(c);
+  if (!fd.level) {
+    return (
+      <>
+        <p>{fd.reason}.</p>
+        {fd.unreachable && local && (
+          <p>
+            You can also check <a href={local.url} target="_blank" rel="noreferrer">{local.name}</a>.
+          </p>
+        )}
+        <Source s={fd.source} />
+      </>
+    );
+  }
+  const index = FIRE_DANGER.indexOf(fd.level);
   return (
-    <section className={styles.hero}>
-      <h2 className={styles.heroLabel}>{fd.lastKnown ? `Last official fire danger · ${fd.lastKnown.place}` : "Official fire danger"}</h2>
-      <p className={styles.heroValue}>{fd.level}</p>
+    <>
+      <p className={styles.sheetBig}>{fd.level}</p>
       <ol className={styles.scale} aria-label={`Fire danger scale, ${fd.lastKnown ? "last known" : "current"} level ${fd.level}`}>
         {FIRE_DANGER.map((l, i) => (
           <li key={l} className={`${styles.step} ${styles[`fdr${i}`]}`} aria-current={i === index ? "true" : undefined}>
@@ -285,68 +301,55 @@ function FireDangerHero({ c }: { c: Conditions }) {
           </li>
         ))}
       </ol>
-      <p className={styles.heroSource}>
-        <a href={fd.source.url} target="_blank" rel="noreferrer">{fd.source.name}</a>
-        {fd.observedAt && ` · ${ago(fd.observedAt)}`}
-        {fd.lastKnown && ". Their site isn't responding, so today's level may be different."}
-      </p>
-    </section>
+      {fd.lastKnown && <p>This is the last official reading, from {fd.lastKnown.place}. The federal site isn&apos;t responding, so today&apos;s level may be different.</p>}
+      <Source s={fd.source} at={fd.observedAt} />
+    </>
   );
 }
 
-/** No official reading: a small, plain note lower on the page, not the biggest thing on it. */
-function FireDangerMissing({ c }: { c: Conditions }) {
-  const fd = c.fireDanger;
-  if (fd.level) return null;
-  const local = c.regionCode === "CA-BC" ? SOURCES.bcws : c.regionCode === "CA-ON" ? SOURCES.ontarioFires : undefined;
+/** One thing to do now, picked by rules (core nextStep.ts). Ticking it lights the windows of the house on the hill. */
+function StepCard({ step, done, onToggle }: { step: NextStep; done: boolean; onToggle: () => void }) {
   return (
-    <section className={styles.missing}>
-      <h2 className={styles.tileLabel}>Official fire danger</h2>
-      <p>{fd.reason}.</p>
-      <p className={styles.source}>
-        <a href={fd.source.url} target="_blank" rel="noreferrer">{fd.source.name}</a>
-        {local && fd.unreachable && (
-          <>
-            {" · You can also check "}
-            <a href={local.url} target="_blank" rel="noreferrer">{local.name}</a>
-          </>
-        )}
-      </p>
+    <section className={styles.do}>
+      <div>
+        <h2 className={styles.doWhen}>{done ? "Done. The lights are on." : step.when === "Today" ? "Do this today" : "One thing to do this week"}</h2>
+        <p className={styles.doText}>{step.text}</p>
+        <p className={styles.doWhy}>
+          {step.why}{" "}
+          {step.link && (
+            <>
+              <Link href={step.link.href}>{step.link.label}</Link>
+              {" · "}
+            </>
+          )}
+          <a href={step.source.url} target="_blank" rel="noreferrer">{step.source.name}</a>
+        </p>
+      </div>
+      <button type="button" className={styles.tick} aria-pressed={done} aria-label={`Done: ${step.text}`} onClick={onToggle}>
+        <Icon name="check" size={24} />
+      </button>
     </section>
-  );
-}
-
-/** One thing to do now, picked by rules (core nextStep.ts) to fit the season, the weather and today's readings. */
-function StepCard({ step }: { step: NextStep }) {
-  return (
-    <div className={styles.nextStep}>
-      <h2 className={styles.nextWhen}>{step.when === "Today" ? "Do this today" : "One thing to do this week"}</h2>
-      <p className={styles.nextText}>{step.text}</p>
-      <p>{step.why}</p>
-      <p className={styles.source}>
-        {step.link && (
-          <>
-            <Link href={step.link.href}>{step.link.label}</Link>
-            {" · "}
-          </>
-        )}
-        <a href={step.source.url} target="_blank" rel="noreferrer">{step.source.name}</a>
-      </p>
-    </div>
   );
 }
 
 function AirDetail({ c }: { c: Conditions }) {
   const a = c.aqhi;
-  if (!a) return <p>{isDown(c, "aqhi") ? "Air quality readings aren't available right now." : "No AQHI station within 120 km of here."}</p>;
+  if (!a)
+    return (
+      <>
+        <p>{isDown(c, "aqhi") ? "Air quality readings aren't available right now." : "No AQHI station within 120 km of here."}</p>
+        <SmokeDetail c={c} />
+      </>
+    );
   return (
     <>
       <p className={styles.sheetBig}>
-        {a.value} <span>{a.risk} risk</span>
+        {Math.round(a.value)} <span>{a.risk} risk</span>
       </p>
       <p>{a.message}</p>
       <p className="muted">{a.station}, {a.distanceKm} km away</p>
       <Source s={a.source} at={a.observedAt} />
+      <SmokeDetail c={c} />
     </>
   );
 }
@@ -397,9 +400,10 @@ function WeatherDetail({ c }: { c: Conditions }) {
 
 function SmokeDetail({ c }: { c: Conditions }) {
   const p = c.pm25;
-  if (!p) return <p>{c.pm25Note}</p>;
+  if (!p) return <p className="muted">{c.pm25Note}</p>;
   return (
     <>
+      <h3 className={styles.sheetHead}>Smoke sensors nearby</h3>
       <p className={styles.sheetBig}>
         {p.median} <span>µg/m³</span>
       </p>
@@ -412,24 +416,6 @@ function SmokeDetail({ c }: { c: Conditions }) {
 
 const issued = (iso: string) =>
   new Date(iso).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
-
-/** One plain line from Environment Canada's FireWork forecast; tap for the next 2 days hour by hour. */
-function SmokeForecastCard({ f, place, sensitive, onOpen }: { f: SmokeForecast; place: Place; sensitive: boolean; onOpen: () => void }) {
-  const line = smokeLine(f, place.name, new Date().toISOString(), timeZoneFor(place.lon, place.regionCode), sensitive);
-  return (
-    <button type="button" className={`${styles.forecast} ${f.level === "moderate" || f.level === "heavy" ? styles.forecastSmoky : ""}`} onClick={onOpen}>
-      <span className={`${styles.tileIcon} ${styles.sky}`}>
-        <Icon name="cloud" size={18} />
-      </span>
-      <span className={styles.forecastText}>
-        <span className={styles.tileLabel}>Smoke forecast · next 2 days</span>
-        <span className={styles.forecastLine}>{line}</span>
-        <span className={styles.tileFoot}>FireWork · Environment Canada · issued {ago(f.issuedAt)}</span>
-      </span>
-      <Icon name="chevronRight" size={20} className="chevron" />
-    </button>
-  );
-}
 
 function ForecastDetail({ f, place, sensitive }: { f: SmokeForecast; place: Place; sensitive: boolean }) {
   const tz = timeZoneFor(place.lon, place.regionCode);
@@ -491,18 +477,16 @@ function PlacePicker({ onChoose, onCancel }: { onChoose: (p: Place) => void; onC
     }
   }
 
+  useHill({ mood: "calm", night: false, snow: false });
   return (
-    <>
-      <div className={styles.welcome}>
-        <span className={styles.welcomeMark} aria-hidden="true">
-          <Icon name="leaf" size={36} />
-        </span>
-        <p className="screenCaption">{onCancel ? "Change place" : "Welcome to Sylvia"}</p>
-        <h1 className="screenTitle">Where&apos;s home?</h1>
-        <p>I&apos;ll show fire danger, air quality and fire activity near you. Your location stays on this device.</p>
-      </div>
-
-      <button type="button" className="btn btnPrimary btnBlock" onClick={useMine} disabled={busy}>
+    <div className={styles.home}>
+      <HillScene mood="calm" night={false}>
+        <p className={styles.hi}>{onCancel ? "somewhere new" : "hello"}</p>
+        <h1 className={styles.title}>Where&apos;s home?</h1>
+        <p className={styles.sub}>I&apos;ll check smoke, air and fire near you. Your location stays on this device.</p>
+      </HillScene>
+      <div className={styles.low}>
+      <button type="button" className={styles.action} onClick={useMine} disabled={busy}>
         <Icon name="locate" size={20} /> {busy ? "Finding you…" : "Use my location"}
       </button>
       {message && <p role="alert" className={styles.error}>{message}</p>}
@@ -536,6 +520,7 @@ function PlacePicker({ onChoose, onCancel }: { onChoose: (p: Place) => void; onC
           <a href="/privacy">privacy policy</a>.
         </p>
       )}
-    </>
+      </div>
+    </div>
   );
 }

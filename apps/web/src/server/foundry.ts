@@ -116,7 +116,8 @@ export async function writeSummary(facts: string): Promise<string> {
 Using ONLY the facts provided, write 1 or 2 short sentences about today's conditions for this person's home. Lead with whatever matters most to them today.
 Canadian spelling. Grade 8 reading level. No exclamation marks, no emoji. Do not tell anyone to evacuate or give routes; you are not an alert.
 Satellite heat detections are unconfirmed; never call them fires.
-Don't give advice or suggest anything to do: the app shows a suggestion right below your words.
+Don't give advice or suggest anything to do: the app shows a suggestion next to your words.
+Never say that anything is safe or that there is no risk.
 If something is unknown or unavailable, never imply it is clear or that there is none. You only need to mention it if it matters today.`;
   const res = await call<ChatResponse>(`/openai/deployments/gpt-4o/chat/completions?api-version=${OPENAI_API}`, {
     messages: [

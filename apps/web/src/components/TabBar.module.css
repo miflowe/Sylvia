@@ -4,10 +4,9 @@
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   padding: var(--space-2) var(--space-2) max(var(--space-2), env(safe-area-inset-bottom));
-  background: color-mix(in srgb, var(--paper-raised) 88%, transparent);
-  -webkit-backdrop-filter: saturate(1.6) blur(16px);
-  backdrop-filter: saturate(1.6) blur(16px);
-  border-top: 1px solid var(--line);
+  background: var(--g);
+  border-top: 1px solid var(--rule);
+  transition: background 0.8s;
   z-index: 10;
 }
 
@@ -18,7 +17,7 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  color: var(--ink-muted);
+  color: var(--mut);
   text-decoration: none;
   font: var(--type-label);
   font-size: 12px;
@@ -35,9 +34,8 @@
   transition: background 0.2s;
 }
 
-.tab[aria-current="page"] { color: var(--pine); font-weight: 700; }
-.tab[aria-current="page"] .pill { background: var(--moss-soft); }
-@media (prefers-reduced-motion: reduce) { .pill { transition: none; } }
+.tab[aria-current="page"] { color: var(--on); font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .pill, .bar { transition: none; } }
 
 /* Brand mark only shows on the side rail. */
 .brand { display: none; }
@@ -47,12 +45,11 @@
   .bar {
     inset: 0 auto 0 0; width: var(--rail); display: flex; flex-direction: column; gap: var(--space-1);
     padding: max(var(--space-5), env(safe-area-inset-top)) var(--space-3) var(--space-5);
-    border-top: 0; border-right: 1px solid var(--line); background: var(--paper-raised);
-    -webkit-backdrop-filter: none; backdrop-filter: none;
+    border-top: 0; border-right: 1px solid var(--rule);
   }
-  .brand { display: flex; align-items: center; justify-content: center; gap: var(--space-3); margin-bottom: var(--space-4); color: var(--pine); text-decoration: none; }
-  .brandMark { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--pine); color: var(--on-pine); }
-  .brandName { display: none; font: 800 22px/28px var(--font-sans); letter-spacing: -0.02em; color: var(--ink); }
+  .brand { display: flex; align-items: center; justify-content: center; gap: var(--space-3); margin-bottom: var(--space-4); color: var(--on); text-decoration: none; }
+  .brandMark { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--on); color: var(--g); }
+  .brandName { display: none; font: 800 22px/28px var(--font-sans); letter-spacing: -0.02em; color: var(--on); }
   .label { font-size: 11px; }
 }
 
@@ -63,7 +60,5 @@
   .tab { flex-direction: row; justify-content: flex-start; gap: var(--space-2); min-height: 48px; padding: 0 var(--space-2); border-radius: var(--radius-md); font-size: 15px; }
   .label { font-size: 15px; }
   .pill { width: 36px; height: 36px; }
-  .tab:hover { background: var(--paper-sunk); }
-  .tab[aria-current="page"] { background: var(--moss-soft); }
-  .tab[aria-current="page"] .pill { background: transparent; }
+  .tab:hover, .tab[aria-current="page"] { background: color-mix(in srgb, var(--on) 10%, transparent); }
 }

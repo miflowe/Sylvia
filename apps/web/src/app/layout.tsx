@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Figtree } from "next/font/google";
+import { Dancing_Script, Figtree } from "next/font/google";
 import { TabBar } from "@/components/TabBar";
 import { ServiceWorker } from "@/components/ServiceWorker";
 import { THEME_SCRIPT } from "@/lib/theme";
@@ -7,8 +7,12 @@ import { WelcomeIntro } from "@/components/WelcomeIntro";
 import { DesktopSiteHint } from "@/components/DesktopSiteHint";
 import { WELCOME_SCRIPT } from "@/lib/welcome";
 import "./globals.css";
+import "./hill.css";
 
 const sans = Figtree({ subsets: ["latin"], variable: "--font-sans", fallback: ["system-ui", "Segoe UI", "sans-serif"] });
+
+// The handwriting from the opening, used only for short greetings.
+const hand = Dancing_Script({ subsets: ["latin"], weight: "600", variable: "--font-hand", fallback: ["cursive"] });
 
 export const metadata: Metadata = {
   title: "Sylvia",
@@ -30,7 +34,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     // suppressHydrationWarning: THEME_SCRIPT sets data-theme on <html> before React hydrates.
-    <html lang="en-CA" className={sans.variable} suppressHydrationWarning>
+    <html lang="en-CA" className={`${sans.variable} ${hand.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT + WELCOME_SCRIPT }} />
       </head>

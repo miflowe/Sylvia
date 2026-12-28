@@ -22,21 +22,58 @@ test("a broken source is shown as unavailable, never as none nearby", async ({ p
   await withHome(page);
   await serve(page, { down });
   await page.goto("/");
+  await expect(page.getByText("Satellite heat isn't available right now.")).toBeVisible();
+  await expect(page.getByText(/None within/)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "One thing to do this week" })).toBeVisible();
+  await page.getByRole("button", { name: /^Air quality/ }).click();
+  await expect(page.getByText("Smoke sensor readings aren't available right now.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^Fire danger/ }).click();
   await expect(page.getByText("Natural Resources Canada isn't responding right now.")).toBeVisible();
   await expect(page.getByRole("link", { name: "BC Wildfire Service" })).toBeVisible();
-  await expect(page.getByText("Heat data is out of date")).toBeVisible();
-  await expect(page.getByText("None within 10 km")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "One thing to do this week" })).toBeVisible();
-  await page.getByRole("button", { name: /Fire nearby/ }).click();
-  await expect(page.getByText("Not available right now", { exact: true }).last()).toBeVisible();
 });
 
 test("an earlier fire danger reading says where and when it's from", async ({ page }) => {
   await withHome(page);
   await serve(page, { fireDanger: { level: "Moderate", source: src, observedAt: new Date(Date.now() - 20 * 3600e3).toISOString(), lastKnown: { place: "Kamloops" } } });
   await page.goto("/");
-  await expect(page.getByText("Last official fire danger · Kamloops")).toBeVisible();
-  await expect(page.getByText(/20 hours ago.*may be different/)).toBeVisible();
+  const row = page.getByRole("button", { name: /^Fire danger/ });
+  await expect(row).toContainText("Moderate (earlier)");
+  await expect(row).toContainText("20 hours ago");
+  await row.click();
+  await expect(page.getByText(/last official reading, from Kamloops.*may be different/)).toBeVisible();
+});
+
+const notice = { kind: "order", agency: "Test Regional District", areaName: "Test Road", issuedAt: new Date(Date.now() - 6 * 60e3).toISOString(), url: "https://www.emergencyinfobc.gov.bc.ca/", source: { name: "BC Emergency Management", url: "https://www.emergencyinfobc.gov.bc.ca/" } };
+
+test("an official evacuation order takes over Home and names who issued it", async ({ page }) => {
+  await withHome(page);
+  await serve(page, { notices: [notice] });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Evacuation order for your area.");
+  await expect(page.getByText(/Test Regional District issued it for Test Road/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Read the official order" })).toHaveAttribute("href", notice.url);
+  await expect(page.getByRole("link", { name: "Call 911" })).toHaveAttribute("href", "tel:911");
+  await expect(page.getByRole("heading", { name: "One thing to do this week" })).toHaveCount(0);
+  await expect(page.locator("html")).toHaveAttribute("data-mood", "order");
+});
+
+test("Home says when evacuation notices can't be checked", async ({ page }) => {
+  await withHome(page);
+  await serve(page, { down: [{ id: "alert-ready", label: "Evacuation notices" }] });
+  await page.goto("/");
+  await expect(page.getByText(/Evacuation notices can't be checked right now/)).toBeVisible();
+});
+
+test("ticking the weekly step is remembered", async ({ page }) => {
+  await withHome(page);
+  await serve(page, {});
+  await page.goto("/");
+  const tick = page.getByRole("button", { name: /^Done:/ });
+  await tick.click();
+  await expect(page.getByText("Done. The lights are on.")).toBeVisible();
+  await page.reload();
+  await expect(tick).toHaveAttribute("aria-pressed", "true");
 });
 
 test("Alerts says which checks aren't running", async ({ page }) => {

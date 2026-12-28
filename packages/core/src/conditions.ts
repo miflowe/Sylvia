@@ -7,6 +7,16 @@ import type { SmokeForecast } from "./smoke";
 import type { FeedId } from "./feedHealth";
 import type { NextStep } from "./nextStep";
 
+/** An official evacuation order or alert that covers the home. */
+export interface HomeNotice {
+  kind: "order" | "alert";
+  agency: string;
+  areaName: string;
+  issuedAt: string;
+  url: string;
+  source: Src;
+}
+
 export interface Conditions {
   at: { lat: number; lon: number };
   regionCode?: string;
@@ -15,6 +25,8 @@ export interface Conditions {
   aqhi?: { value: number; risk: string; message: string; station: string; distanceKm: number; observedAt: string; source: Src };
   pm25?: { median: number; label: string; sensors: number; observedAt: string; source: Src };
   pm25Note?: string;
+  /** Official notices covering this home, orders first. Relayed as published. */
+  notices?: HomeNotice[];
   /** Sources that have stopped working. Their readings are unavailable, which is not the same as "none nearby". */
   down?: { id: FeedId; label: string; lastOkAt?: string }[];
   hotspots: { count: number; nearestKm?: number; latestAt?: string; radiusKm: number; source: Src };
@@ -53,7 +65,7 @@ export function conditionsFacts(c: Conditions, placeName: string, sensitive: boo
         ? `Official fire danger: the last reading available was ${fd.level} at ${fd.lastKnown.place} on ${fd.observedAt?.slice(0, 10)}. It may have changed; say it is an earlier reading.`
         : `Official fire danger: ${fd.level} (Natural Resources Canada).`,
   );
-  if (c.aqhi) lines.push(`Air Quality Health Index: ${c.aqhi.value} (${c.aqhi.risk} risk) at ${c.aqhi.station}, ${c.aqhi.distanceKm} km away. Advice: ${c.aqhi.message}`);
+  if (c.aqhi) lines.push(`Air Quality Health Index: ${Math.round(c.aqhi.value)} (${c.aqhi.risk} risk) at ${c.aqhi.station}, ${c.aqhi.distanceKm} km away. Advice: ${c.aqhi.message}`);
   else if (!c.pm25) lines.push("Air quality right now: no reading near this home, so it is unknown. Never describe the air as clean, clear or good. The smoke forecast is a forecast, not a reading.");
   if (c.pm25) lines.push(`Street-level PM2.5 from ${c.pm25.sensors} sensors: ${c.pm25.median} µg/m³ (${c.pm25.label}).`);
   else if (isDown("purpleair")) lines.push("Street-level smoke sensors: unavailable right now, so sensor smoke is unknown.");

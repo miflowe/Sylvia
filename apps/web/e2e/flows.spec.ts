@@ -10,8 +10,9 @@ test("first visit asks where home is, then shows conditions", async ({ page }) =
   await expect(page.getByRole("heading", { name: "Where's home?" })).toBeVisible();
   await page.getByPlaceholder(/Kenora, Kamloops/).fill("Kamloops");
   await page.getByRole("button", { name: /Kamloops/ }).first().click();
-  await expect(page.getByText("Official fire danger")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Air quality" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Air quality/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Fire danger/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).not.toContainText("Checking");
   await expect(page.getByText(/adds to official alerts/)).toBeVisible();
 });
 

@@ -1,0 +1,27 @@
+/* The hillside: one palette per mood. The attributes are set on <html> by HillShell, so the tab bar matches the scene.
+   --t1/--t2 are the far and middle trees, --g is the near ground that the page's content sits on. */
+:root {
+  --sky1: #8ccbe0; --sky2: #e6f2dd; --sun: #fff6d2; --mtn: #a7c9cf; --cap: #f4fafa;
+  --h1: #94bfa8; --h2: #5f9a78; --h3: #37704f; --t1: #5f9a78; --t2: #37704f; --g: #173a29;
+  --sky-ink: #0e2f33; --on: #f0f5ec; --mut: #a9c2b0; --rule: #2f5641; --gold: #f2b632; --win: #29473a;
+}
+:root[data-snow] { --mtn: #b9d2da; --cap: #ffffff; --h1: #d3e4e6; --h2: #bfd6d8; --h3: #e6f0f0; --t1: #7fa79a; --t2: #3f7460; }
+:root[data-mood="watch"] { --sky1: #f0c469; --sky2: #f8ebc4; --sun: #fff3c4; --mtn: #d9c790; --cap: #f3e6bd; --h1: #bdbb7c; --h2: #8a9a5c; --h3: #55703f; --t1: #8a9a5c; --t2: #55703f; --g: #24341f; --sky-ink: #33260a; --mut: #bcc5a4; --rule: #41532f; --gold: #ffc24d; }
+:root[data-night], :root[data-theme="dark"]:not([data-mood="smoke"]):not([data-mood="order"]) {
+  --sky1: #132a40; --sky2: #4a7180; --sun: #f6eecb; --mtn: #3a5a69; --cap: #86a3ad;
+  --h1: #2d5350; --h2: #24463c; --h3: #1c382d; --t1: #24463c; --t2: #1c382d; --g: #11231b;
+  --sky-ink: #f0f5f2; --on: #f0f5ec; --mut: #9db5a8; --rule: #28473a; --gold: #f2b632; --win: #ffd36b;
+}
+:root[data-night][data-snow], :root[data-theme="dark"][data-snow]:not([data-mood="smoke"]):not([data-mood="order"]) { --h1: #4d6f7c; --h2: #3d5d69; --h3: #5a7b86; --t1: #2b4d4c; --t2: #1c3a34; }
+:root[data-mood="smoke"] { --sky1: #e39a5b; --sky2: #f6d9a6; --sun: #e8501f; --mtn: #e3b582; --cap: #e9c497; --h1: #cf9b6b; --h2: #a3744f; --h3: #6c4c39; --t1: #a3744f; --t2: #6c4c39; --g: #33241d; --sky-ink: #3d1a08; --on: #fbf0e4; --mut: #d3b7a1; --rule: #5a4234; --gold: #ffb454; --win: #ffcf6b; }
+:root[data-mood="smoke"][data-night], :root[data-theme="dark"][data-mood="smoke"] { --sky1: #3b2118; --sky2: #8a5230; --sun: #d9481c; --mtn: #6e452e; --cap: #7d5238; --h1: #5d3b29; --h2: #4a2f22; --h3: #38241b; --t1: #4a2f22; --t2: #38241b; --g: #21150f; --sky-ink: #fdeedd; }
+:root[data-mood="order"] { --sky1: #a31919; --sky2: #a31919; --sun: #a31919; --mtn: #961616; --cap: #961616; --h1: #8a1313; --h2: #7a0f0f; --h3: #660b0b; --t1: #7a0f0f; --t2: #660b0b; --g: #4a0707; --sky-ink: #ffffff; --on: #ffffff; --mut: #f3c4c0; --rule: #7d2222; --gold: #ffffff; --win: #ffcf6b; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-mood="smoke"]):not([data-mood="order"]) {
+    --sky1: #132a40; --sky2: #4a7180; --sun: #f6eecb; --mtn: #3a5a69; --cap: #86a3ad;
+    --h1: #2d5350; --h2: #24463c; --h3: #1c382d; --t1: #24463c; --t2: #1c382d; --g: #11231b;
+    --sky-ink: #f0f5f2; --on: #f0f5ec; --mut: #9db5a8; --rule: #28473a; --gold: #f2b632; --win: #ffd36b;
+  }
+  :root[data-snow]:not([data-theme="light"]):not([data-mood="smoke"]):not([data-mood="order"]) { --h1: #4d6f7c; --h2: #3d5d69; --h3: #5a7b86; --t1: #2b4d4c; --t2: #1c3a34; }
+  :root[data-mood="smoke"]:not([data-theme="light"]) { --sky1: #3b2118; --sky2: #8a5230; --sun: #d9481c; --mtn: #6e452e; --cap: #7d5238; --h1: #5d3b29; --h2: #4a2f22; --h3: #38241b; --t1: #4a2f22; --t2: #38241b; --g: #21150f; --sky-ink: #fdeedd; }
+}

@@ -1,51 +1,60 @@
-/* Header: the place name is the button that changes it. */
-.place {
-  display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; padding: 0; border: 0; background: none;
-  font: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; text-align: left;
-}
+/* Home: the hill on top, and the ground under it carries everything else (palette in hill.css). */
+.home { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--g); color: var(--on); transition: background 0.8s; }
+.home > :first-child { flex: 1 0 440px; }
+.placeBar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font: var(--type-label); font-size: 16px; }
+.place { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .place span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.place svg { flex: none; color: var(--ink-muted); }
-.chip {
-  justify-self: start; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 36px; padding: 0 var(--space-3);
-  border-radius: var(--radius-full); background: var(--moss-soft); color: var(--pine); font: var(--type-label); font-size: 14px; text-decoration: none;
-}
+.hi { margin: var(--space-2) 0 0; font: 600 27px/1.1 var(--font-hand); }
+.title { margin: 4px 0 var(--space-2); font: 800 34px/1.05 var(--font-sans); letter-spacing: -0.035em; text-wrap: balance; }
+.sub { margin: 0; font-weight: 500; max-width: 30ch; text-wrap: pretty; }
 
-/* Hero: official fire danger. */
-.hero {
-  display: grid; gap: var(--space-2); padding: var(--space-5); border-radius: 24px;
-  background: var(--pine-deep); color: var(--on-pine-deep); min-height: 168px;
+/* On the ground, the shared colours turn into light-on-forest, so existing parts work here unchanged. */
+.low {
+  --ink: var(--on); --ink-muted: var(--mut); --line: var(--rule); --line-strong: var(--mut); --pine: var(--gold); --on-pine: var(--g);
+  --paper: color-mix(in srgb, var(--on) 8%, var(--g)); --paper-raised: color-mix(in srgb, var(--on) 8%, var(--g)); --moss-soft: color-mix(in srgb, var(--on) 12%, var(--g));
+  display: grid; gap: var(--space-4); align-content: start; padding: var(--space-1) var(--space-5) calc(92px + env(safe-area-inset-bottom)); color: var(--on);
 }
-.hero p, .hero h2 { margin: 0; }
-.heroLabel { font: var(--type-eyebrow); color: color-mix(in srgb, var(--on-pine-deep) 78%, transparent); }
-.heroValue { font: 800 40px/44px var(--font-sans); letter-spacing: -0.025em; }
-.heroSource { font: var(--type-body-sm); color: color-mix(in srgb, var(--on-pine-deep) 78%, transparent); }
-.heroSource a { color: inherit; text-decoration-color: color-mix(in srgb, currentColor 50%, transparent); }
+.low a { color: inherit; }
+.do { display: grid; grid-template-columns: minmax(0, 1fr) 52px; gap: var(--space-4); align-items: center; }
+.doWhen { margin: 0; font: var(--type-body-sm); color: var(--mut); }
+.doText { margin: 2px 0 4px; font: 700 20px/1.25 var(--font-sans); letter-spacing: -0.015em; }
+.doWhy { margin: 0; font: var(--type-body-sm); color: var(--mut); }
+.tick { width: 52px; height: 52px; display: grid; place-items: center; padding: 0; border: 2px solid var(--gold); border-radius: 50%; background: none; color: var(--g); cursor: pointer; }
+.tick svg { opacity: 0; transform: scale(0.4); transition: opacity 0.2s, transform 0.25s; }
+.tick[aria-pressed="true"] { background: var(--gold); }
+.tick[aria-pressed="true"] svg { opacity: 1; transform: none; }
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows > li { border-top: 1px solid var(--rule); }
+.row { width: 100%; min-height: 60px; display: flex; align-items: center; gap: var(--space-3); padding: 9px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.row { cursor: pointer; }
+.rowLabel { font-weight: 600; }
+.rowValue { flex: 1; text-align: right; }
+.rowValue small { display: block; font: var(--type-data); font-size: 13px; color: var(--mut); }
+.rowMore { flex: none; color: var(--mut); margin-right: -4px; }
+.notice { display: grid; gap: var(--space-3); }
+.action {
+  display: flex; align-items: center; justify-content: center; gap: var(--space-2); width: 100%; min-height: 54px; padding: 0 var(--space-4); border: 0; border-radius: 16px;
+  background: var(--gold); color: var(--g); font: 700 17px/1.2 var(--font-sans); text-decoration: none; cursor: pointer;
+}
+.low a.action { color: var(--g); }
+.action:disabled { opacity: 0.7; cursor: default; }
+.warn { margin: 0; padding: var(--space-3) 0; border-block: 1px solid var(--gold); font-weight: 600; }
+.footnote { margin: 0; font: var(--type-body-sm); color: var(--mut); }
 
 /* Official CWFIS fire danger colours, always labelled by the word above. */
 .scale { list-style: none; margin: var(--space-2) 0 var(--space-1); padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; align-items: center; }
 .step { height: 8px; border-radius: var(--radius-full); position: relative; opacity: 0.35; }
 .step span { position: absolute; left: -9999px; }
-.step[aria-current="true"] { opacity: 1; height: 14px; box-shadow: 0 0 0 2px var(--on-pine-deep); }
+.step[aria-current="true"] { opacity: 1; height: 14px; box-shadow: 0 0 0 2px var(--ink); }
 .fdr0 { background: #2b6fd6; }
 .fdr1 { background: #2f9e44; }
 .fdr2 { background: #e8c21a; }
 .fdr3 { background: #e8771a; }
 .fdr4 { background: #c92a2a; }
 
-/* Sylvia's tip. */
-.sylvia { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-4); border-radius: var(--radius-lg); background: var(--moss-soft); }
-.sylvia p { margin: 0; }
-.avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: var(--pine); color: var(--on-pine); }
-.nextStep { display: grid; gap: 2px; }
-.nextStep:not(:nth-child(2)) { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid color-mix(in srgb, var(--pine) 18%, transparent); }
-.nextWhen { margin: 0; font: var(--type-eyebrow); color: var(--pine); }
-.nextText { font: var(--type-heading); }
-.missing { display: grid; gap: var(--space-1); padding: var(--space-4); border-radius: var(--radius-lg); background: var(--paper-raised); }
-.missing p { margin: 0; }
-.sylviaLabel { font: var(--type-eyebrow); color: var(--pine); margin-bottom: 2px !important; }
-
 /* Ask Sylvia */
-.ask { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-lg); background: var(--paper-raised); }
+.ask { display: grid; gap: var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--rule); }
+.askSummary { font: var(--type-body); }
 .ask p { margin: 0; }
 .askTitle { margin: 0; font: var(--type-heading); }
 .askForm { display: flex; gap: var(--space-2); }
@@ -63,42 +72,11 @@
 .askUsed { font: var(--type-data); font-size: 13px; color: var(--ink-muted); }
 .askNote { font: var(--type-data); font-size: 13px; color: var(--ink-muted); }
 
-/* Smoke forecast card and its 2-day chart. */
-.forecast {
-  display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-4); border: 0; border-radius: var(--radius-lg);
-  background: var(--paper-raised); color: var(--ink); text-align: left; font: inherit; cursor: pointer;
-}
-.forecastSmoky { background: var(--ember-soft); }
-.forecastText { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.forecastLine { font: var(--type-heading); }
-.forecast .tileFoot { margin-top: 0; padding-top: 2px; }
+/* The 2-day smoke chart. */
 .bars { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; align-items: end; gap: 3px; height: 120px; margin: var(--space-2) 0 0; padding: 0; list-style: none; }
 .bars li { height: 100%; display: flex; align-items: flex-end; }
 .bar { width: 100%; border-radius: 4px 4px 0 0; }
 .barAxis { display: flex; justify-content: space-between; margin: 0; font: var(--type-data); font-size: 12px; color: var(--ink-muted); }
-
-/* Tiles. */
-.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
-.tile {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 152px; padding: var(--space-4);
-  border: 0; border-radius: var(--radius-lg); background: var(--paper-raised); color: var(--ink); text-align: left; font: inherit;
-}
-button.tile { cursor: pointer; transition: transform 0.1s; }
-button.tile:active { transform: scale(0.98); }
-@media (prefers-reduced-motion: reduce) { button.tile { transition: none; } }
-.tileHead { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
-.tileIcon { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: var(--radius-md); }
-.sky { background: var(--sky-soft); color: var(--sky); }
-.ember { background: var(--ember-soft); color: var(--ember); }
-.tileLabel { margin: 0; font: var(--type-label); color: var(--ink-muted); }
-.tileValue { font: var(--type-reading); font-size: 32px; line-height: 38px; letter-spacing: var(--type-reading-tracking); font-variant-numeric: tabular-nums; }
-.tileUnit { font: var(--type-label); font-size: 14px; line-height: 18px; }
-.tileFoot { margin-top: auto; padding-top: var(--space-2); font: var(--type-data); font-size: 13px; color: var(--ink-muted); }
-
-.footnote { margin: var(--space-2) 0 0; font: var(--type-body-sm); color: var(--ink-muted); }
-
-/* Loading placeholders. */
-.skeleton { background: var(--paper-sunk); }
 
 /* Detail sheet contents. */
 .sheetBig { font: var(--type-reading); font-size: 40px; line-height: 44px; font-variant-numeric: tabular-nums; }
@@ -112,14 +90,10 @@ button.tile:active { transform: scale(0.98); }
 .wx dt { font: var(--type-body-sm); color: var(--ink-muted); }
 .wx dd { margin: 0; font: var(--type-title); font-variant-numeric: tabular-nums; }
 
+.sheetHead { margin: var(--space-3) 0 0; font: var(--type-heading); }
+
 /* Place picker. */
-.welcome { display: grid; gap: var(--space-2); padding-top: var(--space-6); }
-.welcome p { margin: 0; }
-.welcomeMark {
-  display: inline-flex; align-items: center; justify-content: center; width: 72px; height: 72px; margin-bottom: var(--space-3);
-  border-radius: 24px; background: var(--pine-deep); color: var(--on-pine-deep);
-}
-.error { color: var(--ember); margin: 0; }
+.error { color: var(--gold); margin: 0; }
 .search { display: grid; gap: var(--space-2); }
 .label { font: var(--type-label); }
 .inputWrap { position: relative; }
@@ -129,13 +103,18 @@ button.tile:active { transform: scale(0.98); }
   border: 1.5px solid var(--line-strong); background: var(--paper-raised); color: var(--ink); font: var(--type-body);
 }
 
-/* Two columns from tablet up: conditions on the left, Ask Sylvia and the readings on the right. */
-.cols, .colMain, .colSide { display: contents; }
+
+/* Tablet and laptop: the hill fills the left, the readings scroll on the right. */
 @media (min-width: 768px) and (min-height: 600px) and (min-device-width: 768px) {
-  .cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
-  .colMain, .colSide { display: grid; gap: var(--space-4); align-content: start; }
+  .home { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 40%); }
+  .home > :first-child { position: sticky; top: 0; height: 100vh; }
+  .low { padding: var(--space-7) var(--space-6); align-content: safe center; }
+  .title { font-size: 40px; max-width: 15ch; }
+  .hi { font-size: 32px; }
 }
 @media (min-width: 1100px) and (min-height: 600px) and (min-device-width: 1100px) {
-  .cols { gap: var(--space-5); }
-  .hero { min-height: 220px; }
+  .home { grid-template-columns: minmax(0, 1fr) 440px; }
+  .title { font-size: 52px; }
+  .sub { font-size: 18px; }
 }
+@media (prefers-reduced-motion: reduce) { .home, .tick svg { transition: none; } }

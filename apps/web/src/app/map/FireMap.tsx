@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type * as Atlas from "azure-maps-control";
-import { buildTimeline, mapOutlook, replayAt, type Alert, type Place, type FeedId, type ReplayTimeline } from "@sylvia/core";
+import { buildTimeline, mapOutlook, nearbyItems, replayAt, type Alert, type Place, type FeedId, type ReplayTimeline } from "@sylvia/core";
 import { OrderStrip } from "@/components/HillPage";
 import { PlaceBar, useHill } from "@/components/HillScene";
 import { Icon } from "@/components/Icon";
@@ -70,6 +70,8 @@ const heatColor = ["step", ["get", "ageH"], HEAT_AGE[0].color, HEAT_AGE[0].upTo,
 const heatRadius = ["step", ["get", "ageH"], 6, 3, 5, 12, 4] as unknown as number;
 
 // Environment Canada's FireWork forecast of surface smoke PM2.5, as map tiles (transparent below 1 µg/m³).
+// Same rule as the wide layout in map.module.css.
+const WIDE = "(min-width: 768px) and (min-height: 600px) and (min-device-width: 768px)";
 const HOUR_NOW = () => Math.ceil(Date.now() / HOUR) * HOUR;
 const smokeTiles = (aheadH: number) =>
   "https://geo.weather.gc.ca/geomet?service=WMS&version=1.3.0&request=GetMap&layers=RAQDPS.Sfc_PM2.5-WildfireSmokePlume&styles=PM2.5_0to100ugm3_Dis" +
@@ -95,6 +97,36 @@ function reportFilter(groups: Record<Group, boolean>) {
 }
 const house = (label: string) => `<svg width="34" height="34" viewBox="0 0 34 34" role="img" aria-label="${label}"><path d="M4 17L17 5L30 17V29H4Z" fill="#fff" stroke="#173a29" stroke-width="3" stroke-linejoin="round"/></svg>`;
 
+/**
+ * Fits Microsoft's map to the hillside: the land takes the scene's colour while rivers and lakes stay clear, and the
+ * names of regional electoral areas ("Thompson-Nicola J (Copper Desert Country)") make way for real towns. This uses the
+ * drawing engine inside the pinned SDK version, so if it ever changes the map simply keeps its stock look.
+ */
+function dressMap(map: Atlas.Map, dark: boolean) {
+  try {
+    type Engine = { getStyle(): { layers: { id: string; type: string; "source-layer"?: string }[] }; moveLayer(id: string, before: string): void; setPaintProperty(id: string, name: string, v: unknown): void; getFilter(id: string): unknown; setFilter(id: string, f: unknown): void };
+    const engine = (map as unknown as { _getMap(): Engine })._getMap();
+    const layers = engine.getStyle().layers;
+    const water = dark ? "#17405a" : "#7cc0da";
+    const fill = layers.find((l) => l.type === "fill" && l.id.endsWith("generic_water_feature_fill"));
+    if (fill) {
+      engine.moveLayer("tint", fill.id);
+      engine.setPaintProperty(fill.id, "fill-color", water);
+    }
+    const line = layers.find((l) => l.type === "line" && l.id.endsWith("generic_water_feature_line"));
+    if (line) engine.setPaintProperty(line.id, "line-color", water);
+    const name = ["to-string", ["get", "name"]];
+    const letters = Array.from({ length: 26 }, (_, i) => ` ${String.fromCharCode(65 + i)}`);
+    const isTown = ["all", ["!", ["in", "(", name]], ["!", ["in", ["slice", name, -2], ["literal", letters]]]];
+    for (const l of layers.filter((x) => x.type === "symbol" && x["source-layer"] === "populated_place")) {
+      const old = engine.getFilter(l.id);
+      engine.setFilter(l.id, old ? ["all", old, isTown] : isTown);
+    }
+  } catch (e) {
+    console.warn("Map kept its stock colours", e);
+  }
+}
+
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
 
 export function FireMap() {
@@ -109,6 +141,7 @@ export function FireMap() {
   const { mood, night } = look.outlook;
   useHill({ mood, night, snow: look.snow });
   const [counts, setCounts] = useState<Partial<Record<LayerId, number>>>({});
+  const [around, setAround] = useState<Parameters<typeof nearbyItems>[1]>({});
   const [down, setDown] = useState<FeedId[]>([]);
   const [selected, setSelected] = useState<Selected | undefined>();
   const [status, setStatus] = useState("Loading the map…");
@@ -153,7 +186,7 @@ export function FireMap() {
       map = new atlas.Map(el.current, {
         center: place ? [place.lon, place.lat] : [-105, 52],
         zoom: place ? 7 : 3.4,
-        style: dark ? "night" : "road",
+        style: dark ? "night" : "road_shaded_relief",
         language: "en-US",
         view: "Auto",
         showFeedbackLink: false,
@@ -166,7 +199,7 @@ export function FireMap() {
         if (process.env.NODE_ENV !== "production") (window as unknown as { __sylviaMap?: Atlas.Map }).__sylviaMap = map;
         mapRef.current = map;
         // Home sits in the clear part of the map, below the words at the top.
-        if (place) map.setCamera({ center: [place.lon, place.lat], zoom: 7, centerOffset: [0, el.current!.clientWidth < 700 ? -62 : -40], type: "jump" });
+        if (place) map.setCamera({ center: [place.lon, place.lat], zoom: 7, centerOffset: [0, matchMedia(WIDE).matches ? 0 : -62], type: "jump" });
         atlasRef.current = atlas;
         const controlStyle = (dark ? "dark" : "light") as Atlas.ControlStyle;
         map.controls.add([new atlas.control.ZoomControl({ style: controlStyle, zoomDelta: 1 }), new atlas.control.CompassControl({ style: controlStyle, rotationDegreesDelta: 15 })], { position: atlas.ControlPosition.BottomRight });
@@ -175,8 +208,9 @@ export function FireMap() {
         const land = new atlas.source.DataSource();
         land.add(new atlas.data.Polygon([[[-179, 20], [-20, 20], [-20, 84], [-179, 84], [-179, 20]]]));
         map.sources.add(land);
-        tint.current = new atlas.layer.PolygonLayer(land, "tint", { fillColor: css("--h1"), fillOpacity: dark ? 0.35 : 0.42 });
+        tint.current = new atlas.layer.PolygonLayer(land, "tint", { fillColor: css("--h1"), fillOpacity: dark ? 0.35 : 0.3 });
         map.layers.add(tint.current, "labels");
+        dressMap(map, dark);
         // Distance from home, so "47 km away" means something at a glance.
         if (place) {
           const rings = new atlas.source.DataSource();
@@ -399,7 +433,7 @@ export function FireMap() {
 
   // The mood can arrive after the map does (or change), so the tint follows it.
   useEffect(() => {
-    tint.current?.setOptions({ fillColor: css("--h1"), fillOpacity: mood === "order" ? 0.66 : mood === "smoke" ? 0.55 : isDark() ? 0.35 : 0.42 });
+    tint.current?.setOptions({ fillColor: css("--h1"), fillOpacity: mood === "order" ? 0.66 : mood === "smoke" ? 0.55 : isDark() ? 0.35 : 0.3 });
   }, [mood, night, look.snow, counts]);
 
   useEffect(() => {
@@ -409,6 +443,25 @@ export function FireMap() {
   useEffect(() => {
     fwiLayer.current?.setOptions({ visible: fwiOn && groups.Fire && !replay });
   }, [fwiOn, groups.Fire, replay, counts]);
+
+  // "Around you" is about home, not the current view, so moving the map doesn't change it.
+  const homeLat = look.place?.lat;
+  const homeLon = look.place?.lon;
+  useEffect(() => {
+    if (homeLat === undefined || homeLon === undefined || !matchMedia(WIDE).matches) return;
+    let gone = false;
+    const load = () =>
+      fetch(`/api/map?bbox=${(homeLon - 2.2).toFixed(2)},${(homeLat - 1.4).toFixed(2)},${(homeLon + 2.2).toFixed(2)},${(homeLat + 1.4).toFixed(2)}&zoom=6`)
+        .then((r) => (r.ok ? r.json() : undefined))
+        .then((body) => body && !gone && setAround(body))
+        .catch(() => {});
+    load();
+    const t = setInterval(load, 5 * 60 * 1000);
+    return () => {
+      gone = true;
+      clearInterval(t);
+    };
+  }, [homeLat, homeLon]);
 
   async function startReplay() {
     setStatus("Loading the replay…");
@@ -511,6 +564,15 @@ export function FireMap() {
   const missing = LAYERS.filter((l) => groups[l.group] && isDown(l.id)).map((l) => l.label.toLowerCase());
   const groupCount = (g: Group) => LAYERS.filter((l) => l.group === g).reduce((n, l) => n + (counts[l.id] ?? 0), 0);
   const words = look.c ? mapOutlook(look.c, look.outlook) : { title: look.place ? `Around ${look.place.name}` : "Fires and smoke", sub: look.place ? "" : "Set your home on the Home tab to see distances." };
+  // The dots in words, for the groups that are on (bigger screens only: phones keep the room for the map).
+  const shown = Object.fromEntries(LAYERS.filter((l) => visible[l.id] && groups[l.group]).map((l) => [l.id, around[l.id]]));
+  const nearby = look.place ? nearbyItems(look.place, shown) : [];
+  const showOnMap = (n: (typeof nearby)[number]) => {
+    const center = [n.at.lon, n.at.lat];
+    mapRef.current?.setCamera({ center, zoom: Math.max(8, mapRef.current.getCamera().zoom ?? 8), type: "ease", duration: 500 });
+    const atlas = atlasRef.current;
+    if (atlas) ring.current?.setShapes([new atlas.data.Point(center)]);
+  };
   const sheetGroups = GROUPS.map((g) => ({
     name: g,
     rows: [
@@ -535,22 +597,25 @@ export function FireMap() {
         <div className={styles.top}>
           {replay ? (
             <>
-              <h1 className="sr-only">Map</h1>
               <ReplayHeader name={replay.name} dateLabel={replay.dateLabel} onExit={exitReplay} />
               {!selected && <ReplayAlert alerts={replayAlerts} open={alertOpen} onToggle={() => setAlertOpen((o) => !o)} />}
             </>
-          ) : (
-            <div className={styles.words}>
-              {look.place && <PlaceBar name={look.place.name} right={look.c?.weather && `${look.c.weather.tempC}°`} />}
-              <h1 className={styles.title}>{words.title}</h1>
-              {words.sub && <p className={styles.sub}>{words.sub}</p>}
-            </div>
-          )}
+          ) : null}
         </div>
         {status && <p className={styles.status} aria-live="polite">{status}</p>}
       </div>
 
       <aside className={`${hill.low} ${styles.panel}`} aria-label="Map controls">
+        {/* Over the map on phones, at the top of the panel on bigger screens. */}
+        {replay ? (
+          <h1 className="sr-only">Map</h1>
+        ) : (
+          <div className={styles.words}>
+            {look.place && <PlaceBar name={look.place.name} right={look.c?.weather && `${look.c.weather.tempC}°`} />}
+            <h1 className={styles.title}>{words.title}</h1>
+            {words.sub && <p className={styles.sub}>{words.sub}</p>}
+          </div>
+        )}
         {selected ? (
           <DetailCard item={selected} onClose={() => { setSelected(undefined); ring.current?.clear(); }} />
         ) : replay ? (
@@ -581,6 +646,25 @@ export function FireMap() {
               ))}
             </div>
             {missing.length > 0 && <p className={styles.missing}>Not available right now: {missing.join(", ")}.</p>}
+            {nearby.length > 0 && (
+              <section className={styles.around} aria-labelledby="around">
+                <h2 id="around" className="sectionTitle">Around you</h2>
+                <ul>
+                  {nearby.map((n) => (
+                    <li key={n.id}>
+                      <button type="button" onClick={() => showOnMap(n)}>
+                        <span className={styles.swatch} style={{ background: LAYERS.find((l) => l.id === n.layer)!.swatch }} aria-hidden="true" />
+                        <span className={styles.aroundText}>
+                          {n.title}
+                          <small>{n.note}</small>
+                        </span>
+                        <span className={styles.aroundKm}>{n.here ? "Covers home" : n.km < 1 ? "At home" : `${n.km} km`}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             <button type="button" className={hill.action} onClick={() => setReporting(true)}>
               Report what you see
             </button>

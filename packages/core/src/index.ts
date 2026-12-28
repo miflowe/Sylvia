@@ -22,3 +22,4 @@ export * from "./reports";
 export * from "./feedHealth";
 export * from "./nextStep";
 export * from "./outlook";
+export * from "./nearby";

@@ -164,3 +164,20 @@ test("ticking a yard step is saved and changes the drawing", async ({ page }) =>
   await expect(page.getByText(/1 of 15 done · Saved/)).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("1 of 15 steps done.");
 });
+
+test.describe("on a laptop", () => {
+  test.use({ viewport: { width: 1440, height: 860 }, screen: { width: 1440, height: 860 }, isMobile: false, hasTouch: false });
+  test("the map lists what's around home, and choosing one keeps the list", async ({ page }) => {
+    await withHome(page);
+    await page.goto("/map");
+    const around = page.locator("section", { has: page.getByRole("heading", { name: "Around you" }) });
+    await expect(around.getByRole("button", { name: /^Air quality \d/ })).toBeVisible();
+    const count = await around.getByRole("button").count();
+    await around.getByRole("button").first().click();
+    await page.waitForTimeout(3000);
+    expect(await around.getByRole("button").count()).toBe(count);
+    // Turning a group off takes its things out of the list too.
+    await page.getByRole("group", { name: "Map layers" }).getByRole("button", { name: /^Smoke/ }).click();
+    await expect(around.getByRole("button", { name: /^Air quality/ })).toHaveCount(0);
+  });
+});

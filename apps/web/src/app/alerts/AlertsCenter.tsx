@@ -1,13 +1,15 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { alertFeeds, type FeedStatus, type Place } from "@sylvia/core";
+import { alertFeeds, FEEDS, type FeedStatus, type Place } from "@sylvia/core";
 import { AlertBanner, type AlertItem } from "@/components/AlertBanner";
 import { Icon } from "@/components/Icon";
-import { ScreenHeader } from "@/components/ScreenHeader";
+import { HillPage } from "@/components/HillPage";
+import { useLook } from "@/lib/look";
 import { pushSupport, turnOffAlerts, turnOnAlerts, type PushSupport } from "@/lib/alerts";
 import { withDevice } from "@/lib/device";
 import { ReplayPanel } from "./ReplayPanel";
+import hill from "@/components/hill.module.css";
 import styles from "./alerts.module.css";
 
 function load<T>(key: string): T | undefined {
@@ -26,18 +28,22 @@ const LEVELS = [
 ] as const;
 
 export function AlertsCenter() {
+  const look = useLook();
   const [place, setPlace] = useState<Place | undefined>();
   const [sensitive, setSensitive] = useState(false);
   const [support, setSupport] = useState<PushSupport>("ok");
   const [subscribed, setSubscribed] = useState(false);
   const [alerts, setAlerts] = useState<AlertItem[] | undefined>();
-  const [feeds, setFeeds] = useState<FeedStatus[]>([]);
+  const [feeds, setFeeds] = useState<FeedStatus[] | "failed" | undefined>();
+  const [historyFailed, setHistoryFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
   const refresh = useCallback(async () => {
     const res = await fetch("/api/alerts", await withDevice());
-    if (!res.ok) return setAlerts([]);
+    // Keep what was already showing: a failed check is not an empty history.
+    setHistoryFailed(!res.ok);
+    if (!res.ok) return setAlerts((a) => a ?? []);
     const body = (await res.json()) as { alerts: AlertItem[]; subscribed: boolean };
     setAlerts(body.alerts);
     setSubscribed(body.subscribed);
@@ -49,9 +55,9 @@ export function AlertsCenter() {
     setSupport(pushSupport());
     refresh();
     fetch("/api/feeds")
-      .then((r) => (r.ok ? r.json() : { feeds: [] }))
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((b: { feeds: FeedStatus[] }) => setFeeds(b.feeds))
-      .catch(() => {});
+      .catch(() => setFeeds("failed"));
     // Pick up alerts that arrive while the tab is open (new pushes, replay steps).
     const t = setInterval(refresh, 20000);
     const onFocus = () => refresh();
@@ -94,41 +100,26 @@ export function AlertsCenter() {
 
   // "No alerts" only means something if the sources behind it are working.
   const needed = alertFeeds(place?.regionCode);
-  const missing = feeds.filter((f) => f.state === "down" && needed.includes(f.id));
+  const known = Array.isArray(feeds) ? feeds : [];
+  const missing = known.filter((f) => f.state === "down" && needed.includes(f.id));
+  // Only say it's quiet once the alerts, the sources and today's readings have all come back.
+  const checked = alerts !== undefined && feeds !== undefined && (!place || !!look.c);
+  const sure = Array.isArray(feeds) && needed.every((id) => known.find((f) => f.id === id)?.state === "ok");
+
+  const { mood } = look.outlook;
+  const quiet = mood === "calm" && !recent;
+  const head = recent
+    ? { title: `${recent.title}.`, sub: `Level ${recent.level}${recent.official ? ", official" : ", unverified"}. See the alert below.` }
+    : !checked
+      ? { title: place ? `Checking near ${place.name}…` : "Checking…", sub: "" }
+    : !quiet
+      ? { title: look.outlook.title, sub: look.outlook.sub }
+      : missing.length || !sure || historyFailed
+        ? { title: historyFailed ? "I couldn't load your alerts." : "No alerts in the last day.", sub: missing.length ? "But some checks aren't running, so keep official alerts on." : "I couldn't confirm that every check is running, so keep official alerts on." }
+        : { title: place ? `All quiet near ${place.name}.` : "All quiet.", sub: "No Sylvia alerts in the last day." };
 
   return (
-    <>
-      <ScreenHeader caption="Alerts" title="Early warnings" />
-
-      <section className={styles.status} aria-live="polite">
-        <span className={`${styles.statusIcon} ${recent ? styles[`l${recent.level}`] : ""}`}>
-          <Icon name={recent ? "bell" : "shieldCheck"} size={26} />
-        </span>
-        <div>
-          <p className={styles.statusTitle}>
-            {alerts === undefined ? "Checking…" : recent ? `Level ${recent.level}: ${recent.title}` : "No Sylvia alerts in the last day"}
-          </p>
-          <p className="muted">{place ? `For ${place.name}` : "Set your home on the Home tab"} · keep Alert Ready on too</p>
-        </div>
-      </section>
-
-      {missing.length > 0 && (
-        <section className={styles.missing} aria-labelledby="missing-title">
-          <Icon name="info" size={22} />
-          <div>
-            <h2 id="missing-title" className={styles.missingTitle}>Some checks aren&apos;t running</h2>
-            <ul>
-              {missing.map((f) => (
-                <li key={f.id}>
-                  {f.label}: {f.lastOkAt ? `last worked ${new Date(f.lastOkAt).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "not working right now"}
-                </li>
-              ))}
-            </ul>
-            <p>Alerts that rely on these won&apos;t arrive until they&apos;re back. Follow official alerts for your area.</p>
-          </div>
-        </section>
-      )}
-
+    <HillPage look={look} night={mood !== "smoke"} lit={mood !== "order"} hi={checked && quiet ? "keeping watch" : undefined} title={head.title} sub={head.sub}>
       <section aria-labelledby="alerts-setup" className={styles.group}>
         <h2 id="alerts-setup" className="sectionTitle">Notifications</h2>
         {!place ? (
@@ -170,6 +161,30 @@ export function AlertsCenter() {
         {message && <p role="status" className={styles.message}>{message}</p>}
       </section>
 
+      {place && (
+        <section aria-labelledby="checks" className={styles.group}>
+          <h2 id="checks" className="sectionTitle">What I&apos;m checking</h2>
+          <ul className={hill.rows}>
+            {needed.map((id) => {
+              const f = known.find((x) => x.id === id);
+              return (
+                <li key={id} className={hill.row}>
+                  <span className={hill.rowLabel}>{FEEDS[id].label}</span>
+                  <span className={hill.rowValue}>
+                    {f?.state === "down" ? (
+                      <span className={styles.off}>
+                        {f.lastOkAt ? `Last worked ${new Date(f.lastOkAt).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "Not working right now"}
+                      </span>
+                    ) : f?.state === "ok" ? "Working" : feeds === undefined ? "Checking…" : "Couldn't confirm"}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {missing.length > 0 && <p className={styles.note}>Alerts that rely on these won&apos;t arrive until they&apos;re back. Follow official alerts for your area.</p>}
+        </section>
+      )}
+
       <section aria-labelledby="levels" className={styles.group}>
         <h2 id="levels" className="sectionTitle">What the levels mean</h2>
         <ul className="list">
@@ -191,9 +206,10 @@ export function AlertsCenter() {
       <section aria-labelledby="history" className={styles.group}>
         <h2 id="history" className="sectionTitle">Alert history</h2>
         {alerts === undefined && <p className="muted">Loading…</p>}
-        {alerts?.length === 0 && <p className="card muted">No alerts yet. That&apos;s good news.</p>}
+        {historyFailed && <p className="muted">I couldn&apos;t load your alert history. I&apos;ll keep trying.</p>}
+        {alerts?.length === 0 && !historyFailed && <p className="card muted">No alerts yet. That&apos;s good news.</p>}
         {alerts?.map((a) => <AlertBanner key={a.id} alert={a} />)}
       </section>
-    </>
+    </HillPage>
   );
 }

@@ -2,6 +2,8 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Mood } from "@sylvia/core";
 import { getTheme, setTheme } from "@/lib/theme";
+import { Icon } from "./Icon";
+import hill from "./hill.module.css";
 import styles from "./HillScene.module.css";
 
 const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -29,7 +31,7 @@ export function useHill({ mood, night, snow }: { mood: Mood; night: boolean; sno
 }
 
 /** A fir with curved tiers, standing on (x, y). */
-function fir([x, y, h]: readonly [number, number, number]): string {
+export function fir([x, y, h]: readonly [number, number, number]): string {
   const w = h * 0.27;
   const n = (v: number) => v.toFixed(1);
   const right = `C${n(x + w * 0.3)} ${n(y - h * 0.78)} ${n(x + w * 0.5)} ${n(y - h * 0.7)} ${n(x + w * 0.7)} ${n(y - h * 0.6)}H${n(x + w * 0.36)}C${n(x + w * 0.6)} ${n(y - h * 0.42)} ${n(x + w * 0.75)} ${n(y - h * 0.36)} ${n(x + w * 0.95)} ${n(y - h * 0.28)}H${n(x + w * 0.45)}C${n(x + w * 0.8)} ${n(y - h * 0.12)} ${n(x + w)} ${n(y - h * 0.08)} ${n(x + w * 1.15)} ${n(y)}`;
@@ -41,35 +43,80 @@ const MID = ([[8, 346, 52], [34, 342, 64], [62, 342, 44], [90, 344, 56], [290, 3
 const NEAR = ([[6, 420, 112], [48, 416, 84], [86, 414, 60], [330, 416, 78], [366, 412, 118], [396, 412, 92]] as const).map(fir).join("");
 const STARS = [[40, 190], [92, 226], [150, 196], [215, 212], [262, 186], [360, 200], [118, 250], [334, 150], [180, 60], [300, 90], [60, 110]] as const;
 
-/** The illustrated hill behind a screen. `children` sit on the sky. The picture is decoration: the words say it all. */
-export function HillScene({ mood, night, lit, wind, children }: { mood: Mood; night: boolean; lit?: boolean; wind?: { kmh: number; from: string }; children: React.ReactNode }) {
+/** Where you are, and the way to change it. */
+export function PlaceBar({ name, onChange, right }: { name: string; onChange?: () => void; right?: string }) {
+  return (
+    <div className={hill.placeBar}>
+      {onChange ? (
+        <button type="button" className={hill.place} onClick={onChange} aria-label={`${name}. Change place`}>
+          <span>{name}</span>
+          <Icon name="chevronDown" size={18} />
+        </button>
+      ) : (
+        <span className={hill.place}>{name}</span>
+      )}
+      {right && <span>{right}</span>}
+    </div>
+  );
+}
+
+/** Sky, sun or moon, mountains and the first hill: the same place behind every tab. */
+export function Backdrop({ stars }: { stars: boolean }) {
+  return (
+    <>
+      <defs>
+        <linearGradient id="hill-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="var(--sky1)" />
+          <stop offset=".75" stopColor="var(--sky2)" />
+        </linearGradient>
+      </defs>
+      <rect y="-400" width="390" height="850" fill="var(--sky1)" />
+      <rect width="390" height="446" fill="url(#hill-sky)" />
+      {stars && STARS.map(([x, y]) => <circle key={x} cx={x} cy={y} r="1.3" fill="#fff" opacity=".8" />)}
+      <circle cx="330" cy="244" r="25" fill="var(--sun)" />
+      <path d="M-10 314C30 284 60 246 96 230C112 223 124 238 138 246C160 258 176 222 206 206C224 197 238 222 256 232C290 250 330 264 400 284V446H-10Z" fill="var(--mtn)" />
+      <path d="M96 230C112 223 124 238 138 246C128 248 122 242 113 248C104 253 96 244 84 246C80 247 74 246 70 248C79 240 88 234 96 230ZM206 206C224 197 238 222 256 232C246 236 240 228 230 234C220 240 212 227 200 233C192 236 186 230 176 234C186 224 194 212 206 206Z" fill="var(--cap)" />
+      <path d="M-10 306C60 274 120 302 184 296C262 288 310 260 400 284V446H-10Z" fill="var(--h1)" />
+    </>
+  );
+}
+
+function HouseOnTheHill({ lit }: { lit?: boolean }) {
+  return (
+    <>
+      <path d={FAR} fill="var(--t1)" />
+      <path d="M-10 336C70 310 150 344 230 328C300 314 340 310 400 326V446H-10Z" fill="var(--h2)" />
+      <path d={MID} fill="var(--t2)" />
+      <path d="M-10 382C60 356 130 350 206 366C280 382 340 378 400 356V446H-10Z" fill="var(--h3)" />
+      <path d="M150 368C172 360 236 364 262 377C236 386 172 382 150 368Z" fill="var(--h2)" />
+      <path d="M176 336H236V374H176Z" fill="#f0f5ec" />
+      <path d="M218 336H236V374H218Z" fill="#b9cabd" />
+      <path d="M168 338L198 310H224L244 338ZM222 306H230V324H222ZM222 350H231V374H222Z" fill="var(--g)" />
+      <path d="M184 347H196V360H184ZM202 347H212V360H202Z" fill={lit ? "#ffd36b" : "var(--win)"} />
+      <path d={NEAR} fill="var(--g)" />
+      <path d="M-10 416C60 390 150 402 220 408C290 414 340 404 400 392V447H-10Z" fill="var(--g)" />
+    </>
+  );
+}
+
+/**
+ * The illustrated hill behind a screen. `children` sit on the sky. `art` swaps the foreground (the yard, a plant) and
+ * `photo` replaces the picture with the person's own. The drawing is decoration: the words say it all.
+ */
+export function HillScene({ mood, night, lit, wind, art, photo, children }: { mood: Mood; night: boolean; lit?: boolean; wind?: { kmh: number; from: string }; art?: React.ReactNode; photo?: string; children?: React.ReactNode }) {
+  if (photo) {
+    return (
+      <div className={styles.scene}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={photo} alt="Your photo" className={styles.photo} />
+      </div>
+    );
+  }
   return (
     <div className={styles.scene}>
       <svg className={styles.art} viewBox="0 0 390 446" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-        <defs>
-          <linearGradient id="hill-sky" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="var(--sky1)" />
-            <stop offset=".75" stopColor="var(--sky2)" />
-          </linearGradient>
-        </defs>
-        <rect y="-400" width="390" height="850" fill="var(--sky1)" />
-        <rect width="390" height="446" fill="url(#hill-sky)" />
-        {night && mood !== "order" && STARS.map(([x, y]) => <circle key={x} cx={x} cy={y} r="1.3" fill="#fff" opacity=".8" />)}
-        <circle cx="330" cy="244" r="25" fill="var(--sun)" />
-        <path d="M-10 314C30 284 60 246 96 230C112 223 124 238 138 246C160 258 176 222 206 206C224 197 238 222 256 232C290 250 330 264 400 284V446H-10Z" fill="var(--mtn)" />
-        <path d="M96 230C112 223 124 238 138 246C128 248 122 242 113 248C104 253 96 244 84 246C80 247 74 246 70 248C79 240 88 234 96 230ZM206 206C224 197 238 222 256 232C246 236 240 228 230 234C220 240 212 227 200 233C192 236 186 230 176 234C186 224 194 212 206 206Z" fill="var(--cap)" />
-        <path d="M-10 306C60 274 120 302 184 296C262 288 310 260 400 284V446H-10Z" fill="var(--h1)" />
-        <path d={FAR} fill="var(--t1)" />
-        <path d="M-10 336C70 310 150 344 230 328C300 314 340 310 400 326V446H-10Z" fill="var(--h2)" />
-        <path d={MID} fill="var(--t2)" />
-        <path d="M-10 382C60 356 130 350 206 366C280 382 340 378 400 356V446H-10Z" fill="var(--h3)" />
-        <path d="M150 368C172 360 236 364 262 377C236 386 172 382 150 368Z" fill="var(--h2)" />
-        <path d="M176 336H236V374H176Z" fill="#f0f5ec" />
-        <path d="M218 336H236V374H218Z" fill="#b9cabd" />
-        <path d="M168 338L198 310H224L244 338ZM222 306H230V324H222ZM222 350H231V374H222Z" fill="var(--g)" />
-        <path d="M184 347H196V360H184ZM202 347H212V360H202Z" fill={lit ? "#ffd36b" : "var(--win)"} />
-        <path d={NEAR} fill="var(--g)" />
-        <path d="M-10 416C60 390 150 402 220 408C290 414 340 404 400 392V447H-10Z" fill="var(--g)" />
+        <Backdrop stars={night && mood !== "order"} />
+        {art ?? <HouseOnTheHill lit={lit} />}
       </svg>
       {mood !== "order" && <DriftingLeaves mood={mood} wind={wind} />}
       <div className={styles.top}>{children}</div>

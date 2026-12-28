@@ -1,0 +1,62 @@
+/* Every tab: the hill on top, and the ground under it carries everything else (palette in hill.css). */
+.page { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--g); color: var(--on); transition: background 0.8s; }
+.page > :first-child { flex: 1 0 440px; }
+.placeBar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font: var(--type-label); font-size: 16px; }
+.place { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.place span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hi { margin: var(--space-2) 0 0; font: 600 27px/1.1 var(--font-hand); }
+.title { margin: 4px 0 var(--space-2); font: 800 34px/1.05 var(--font-sans); letter-spacing: -0.035em; text-wrap: balance; }
+.sub { margin: 0; font-weight: 500; max-width: 30ch; text-wrap: pretty; }
+
+/* On the ground, the shared colours turn into light-on-forest, so existing parts work here unchanged. */
+.low {
+  --ink: var(--on); --ink-muted: var(--mut); --line: var(--rule); --line-strong: var(--mut); --pine: var(--gold); --on-pine: var(--g);
+  --paper: color-mix(in srgb, var(--on) 8%, var(--g)); --paper-raised: color-mix(in srgb, var(--on) 8%, var(--g)); --moss-soft: color-mix(in srgb, var(--on) 12%, var(--g));
+  --paper-sunk: color-mix(in srgb, var(--on) 14%, var(--g)); --sky-soft: color-mix(in srgb, #8ccbe0 16%, var(--g)); --sky: #a9d8ea; --ember: #ffb38a; --ember-soft: color-mix(in srgb, #e07a2c 26%, var(--g)); --alert-clear: var(--gold);
+  display: grid; gap: var(--space-4); align-content: start; padding: var(--space-1) var(--space-5) calc(92px + env(safe-area-inset-bottom)); color: var(--on);
+}
+.low a { color: inherit; }
+/* No cards on the ground: lists are plain rows with hairlines. */
+.low :global(.list) { background: none; border-radius: 0; overflow: visible; }
+.low :global(.list) > li { border-top: 1px solid var(--rule); }
+.low :global(.listRow) { padding-inline: 0; min-height: 60px; }
+.low :global(.sectionTitle) { margin-top: var(--space-2); font: 700 20px/1.25 var(--font-sans); letter-spacing: -0.015em; }
+.low section { min-width: 0; }
+/* Switch-style choices: the picked one is solid, so it reads in every palette. */
+.low :global(.segmented) { background: color-mix(in srgb, var(--on) 7%, var(--g)); }
+.low :global(.segmented) > button { color: var(--on); }
+.low :global(.segmented) > button[aria-checked="true"] { background: var(--on); color: var(--g); box-shadow: none; }
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows > li { border-top: 1px solid var(--rule); }
+.row { width: 100%; min-height: 60px; display: flex; align-items: center; gap: var(--space-3); padding: 9px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.row { cursor: pointer; }
+.rowLabel { font-weight: 600; }
+.rowValue { flex: 1; text-align: right; }
+.rowValue small { display: block; font: var(--type-data); font-size: 13px; color: var(--mut); }
+.rowMore { flex: none; color: var(--mut); margin-right: -4px; }
+.action {
+  display: flex; align-items: center; justify-content: center; gap: var(--space-2); width: 100%; min-height: 54px; padding: 0 var(--space-4); border: 0; border-radius: 16px;
+  background: var(--gold); color: var(--g); font: 700 17px/1.2 var(--font-sans); text-decoration: none; cursor: pointer;
+}
+.low a.action { color: var(--g); }
+.action:disabled { opacity: 0.7; cursor: default; }
+.warn { margin: 0; padding: var(--space-3) 0; border-block: 1px solid var(--gold); font-weight: 600; }
+
+/* Tablet and laptop: the hill fills the left, the readings scroll on the right. */
+@media (min-width: 768px) and (min-height: 600px) and (min-device-width: 768px) {
+  .page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 40%); }
+  .page > :first-child { position: sticky; top: 0; height: 100vh; }
+  .low { padding: var(--space-7) var(--space-6); align-content: safe center; }
+  .title { font-size: 40px; max-width: 15ch; }
+  .hi { font-size: 32px; }
+}
+@media (min-width: 1100px) and (min-height: 600px) and (min-device-width: 1100px) {
+  .page { grid-template-columns: minmax(0, 1fr) 440px; }
+  .title { font-size: 52px; }
+  .sub { font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .page { transition: none; } }
+
+/* An official order is showing: one line at the top of every other tab. */
+.orderStrip { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 56px; margin-top: var(--space-2); padding: var(--space-2) var(--space-4); border-radius: 16px; background: #fff; color: #7a0f0f; font-weight: 700; text-decoration: none; }
+.low a.orderStrip { color: #7a0f0f; }

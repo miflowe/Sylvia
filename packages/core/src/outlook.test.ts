@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Conditions } from "./conditions";
 import { SOURCES } from "./observations";
-import { homeOutlook, sunElevation } from "./outlook";
+import { homeOutlook, mapOutlook, sunElevation } from "./outlook";
 import { FIREWORK_SOURCE, type SmokeLevel } from "./smoke";
 
 const noon = new Date("2026-12-28T20:00:00Z"); // noon in Kamloops
@@ -51,5 +51,15 @@ describe("home outlook", () => {
     const kenora = { ...base, at: { lat: 49.77, lon: -94.49 }, regionCode: "CA-ON" };
     expect(homeOutlook(kenora, false, new Date("2026-12-28T22:59:00Z")).hi).toBe("good evening"); // 4:59 p.m., after dark
     expect(homeOutlook(base, false, new Date("2026-07-02T03:00:00Z")).night).toBe(false); // 8 p.m. in July
+  });
+});
+
+describe("map outlook", () => {
+  const map = (extra: Partial<Conditions>) => { const c = { ...base, ...extra }; return mapOutlook(c, homeOutlook(c, false, noon)); };
+  it("says what is close, and never says nothing when it can't see", () => {
+    expect(map({ hotspots: heat(1, 47) })).toEqual({ title: "Nothing close to home.", sub: "The nearest heat is 47 km away, not confirmed." });
+    expect(map({ down: [{ id: "firms", label: "Satellite heat" }] }).title).toBe("Heat data isn't available.");
+    expect(map({ hotspots: heat(3, 8) }).title).toBe("Heat detected 8 km from home.");
+    expect(map({ notices: [notice("order")] }).title).toBe("Evacuation order for your area.");
   });
 });

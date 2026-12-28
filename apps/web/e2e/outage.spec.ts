@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { KAMLOOPS, withHome } from "./helpers";
 
@@ -79,10 +80,30 @@ test("ticking the weekly step is remembered", async ({ page }) => {
 test("Alerts says which checks aren't running", async ({ page }) => {
   await withHome(page);
   await page.route("**/api/feeds", (r) => r.fulfill({ json: { feeds: down } }));
+  await serve(page, { down });
   await page.goto("/alerts");
-  await expect(page.getByRole("heading", { name: "Some checks aren't running" })).toBeVisible();
-  await expect(page.getByText(/Satellite heat: last worked/)).toBeVisible();
-  await expect(page.getByText("Smoke sensors: not working right now")).toBeVisible();
+  await expect(page.getByText("But some checks aren't running, so keep official alerts on.")).toBeVisible();
+  await expect(page.locator("li", { hasText: /^Satellite heat/ })).toContainText("Last worked");
+  await expect(page.locator("li", { hasText: /^Smoke sensors/ })).toContainText("Not working right now");
+  await expect(page.getByText(/All quiet/)).toHaveCount(0);
+});
+
+test("Alerts never says it's quiet before every check has answered", async ({ page }) => {
+  await withHome(page);
+  await serve(page, {});
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  const ok = ["firms", "aqhi", "purpleair", "alert-ready", "bc-orders"].map((id) => ({ id, label: id, state: "ok", lastOkAt: new Date().toISOString() }));
+  await page.route("**/api/feeds", async (r) => {
+    await held;
+    await r.fulfill({ json: { feeds: ok } });
+  });
+  await page.goto("/alerts");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Checking near Kamloops/);
+  await page.waitForTimeout(1500);
+  await expect(page.getByText(/All quiet/)).toHaveCount(0);
+  release();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^All quiet near Kamloops/);
 });
 
 test("the map marks a layer with no working source", async ({ page }) => {
@@ -92,7 +113,20 @@ test("the map marks a layer with no working source", async ({ page }) => {
     await r.fulfill({ json: { ...body, pm25: { type: "FeatureCollection", features: [] }, down } });
   });
   await page.goto("/map");
-  await expect(page.locator('[aria-label="Map layers"] button', { hasText: "Smoke sensors" })).toContainText("unavailable");
+  await expect(page.getByText(/Not available right now:.*smoke sensors/)).toBeVisible();
+  await page.getByRole("button", { name: "All layers" }).click();
+  await expect(page.getByRole("switch", { name: /Smoke sensors/ })).toContainText("unavailable");
+  await page.unrouteAll({ behavior: "ignoreErrors" }); // the map may still be asking for more
+});
+
+test("an official order shows on every tab", async ({ page }) => {
+  await withHome(page);
+  await serve(page, { notices: [notice] });
+  for (const path of ["/map", "/sprout", "/alerts", "/profile"]) {
+    await page.goto(path);
+    await expect(page.getByRole("link", { name: "Evacuation order for your area" })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-mood", "order");
+  }
 });
 
 test("Sprout opens on the home's province", async ({ page }) => {
@@ -109,3 +143,19 @@ test("missing coordinates are refused, not answered for the wrong place", async 
   expect((await request.get("/api/conditions?lat=&lon=")).status()).toBe(400);
   expect((await request.get("/api/map?bbox=,,,&zoom=7")).status()).toBe(400);
 });
+
+// The everyday colours are covered in a11y.spec.ts; these are the days when being readable matters most.
+const poorAir = { aqhi: { value: 8, risk: "High", message: "Take it easy.", station: "Kamloops", distanceKm: 1, observedAt: new Date().toISOString(), source: src } };
+for (const [day, extra] of [["an evacuation order", { notices: [notice] }], ["poor air", poorAir], ["an evacuation alert", { notices: [{ ...notice, kind: "alert" }] }]] as const) {
+  for (const path of ["/", "/profile"]) {
+    test(`${path} is readable during ${day}`, async ({ page }) => {
+      await withHome(page);
+      await serve(page, extra);
+      await page.goto(path);
+      await expect(page.locator("html")).toHaveAttribute("data-mood", day === "poor air" ? "smoke" : day === "an evacuation alert" ? "watch" : "order");
+      await page.waitForTimeout(1500);
+      const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.target.join(" ")}`)).toEqual([]);
+    });
+  }
+}

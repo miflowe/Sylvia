@@ -19,9 +19,26 @@ test("first visit asks where home is, then shows conditions", async ({ page }) =
 test("map loads layers with counts", async ({ page }) => {
   await withHome(page);
   await page.goto("/map");
-  await expect(page.locator('[aria-label="Map layers"] button', { hasText: /Air quality\s*\d+/ })).toBeVisible();
+  // Four groups on the map, and every layer inside them with its own switch.
+  const groups = page.getByRole("group", { name: "Map layers" });
+  for (const g of ["Fire", "Smoke", "Official", "Plants"]) await expect(groups.getByRole("button", { name: new RegExp(`^${g}`) })).toHaveAttribute("aria-pressed", "true");
+  await expect(groups.getByRole("button", { name: /^Smoke\s*\d+/ })).toBeVisible();
+  await page.getByRole("button", { name: "All layers" }).click();
+  const sheet = page.getByRole("dialog", { name: "What's on the map" });
+  await expect(sheet.getByRole("switch")).toHaveCount(11);
+  await expect(sheet.getByRole("switch", { name: /Air quality\s*\d+/ })).toBeVisible();
   // A count, or "unavailable" while the source is down. Never a silent zero.
-  await expect(page.locator('[aria-label="Map layers"] button', { hasText: /Fire areas\s*(\d+|unavailable)/ })).toBeVisible();
+  await expect(sheet.getByRole("switch", { name: /Fire areas\s*(\d+|unavailable)/ })).toBeVisible();
+  await expect(sheet.getByRole("switch", { name: /Sylvia Nodes/ })).toBeVisible();
+  await expect(sheet.getByRole("switch", { name: /Invasive plant sightings/ })).toBeVisible();
+  // Switching on a layer in a group that's off brings the group back too.
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await groups.getByRole("button", { name: /^Plants/ }).click();
+  await expect(groups.getByRole("button", { name: /^Plants/ })).toHaveAttribute("aria-pressed", "false");
+  await page.getByRole("button", { name: "All layers" }).click();
+  await sheet.getByRole("switch", { name: /Invasive plant sightings/ }).click();
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(groups.getByRole("button", { name: /^Plants/ })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("map replay plays the fire, from an unverified advisory to the official order", async ({ page }) => {
@@ -133,4 +150,17 @@ test("community page hides small groups and labels sample data", async ({ page }
   await expect(page.getByText(/Groups smaller than 5 are hidden/)).toBeVisible();
   await page.getByLabel("Show sample data (for demos)").check();
   await expect(page.getByText(/Sample data · made-up numbers/)).toBeVisible();
+});
+
+test("ticking a yard step is saved and changes the drawing", async ({ page }) => {
+  await withHome(page);
+  await page.goto("/profile");
+  const step = page.getByRole("button", { name: "Swap bark mulch for gravel by the walls" });
+  await expect(step).toBeEnabled();
+  const before = await page.locator("svg ellipse, svg circle").count();
+  await step.click();
+  await expect(step).toHaveAttribute("aria-pressed", "true");
+  expect(await page.locator("svg ellipse, svg circle").count()).toBeGreaterThan(before); // the gravel appears
+  await expect(page.getByText(/1 of 15 done · Saved/)).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("1 of 15 steps done.");
 });

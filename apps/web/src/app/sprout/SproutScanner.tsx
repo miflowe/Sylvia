@@ -4,7 +4,10 @@ import Link from "next/link";
 import type { SavedScan, SproutCandidate, SproutResult, SproutSwap, SproutVerdict } from "@sylvia/core";
 import { Icon } from "@/components/Icon";
 import { ScanThumb } from "@/components/ScanThumb";
-import { ScreenHeader } from "@/components/ScreenHeader";
+import { PlantArt } from "@/components/HillArt";
+import { HillPage } from "@/components/HillPage";
+import hill from "@/components/hill.module.css";
+import { useLook } from "@/lib/look";
 import { preparePhoto } from "@/lib/photo";
 import { withDevice } from "@/lib/device";
 import { NearbyNurseries, SaveScan, ShareSighting } from "./ResultActions";
@@ -24,6 +27,7 @@ type State =
   | { kind: "error"; preview?: string; message: string };
 
 export function SproutScanner() {
+  const look = useLook();
   const [region, setRegion] = useState<Region>("CA-ON");
   const [state, setState] = useState<State>({ kind: "idle" });
   const input = useRef<HTMLInputElement>(null);
@@ -96,9 +100,33 @@ export function SproutScanner() {
     if (input.current) input.current.value = "";
   };
 
+  const photo = state.kind === "result" || state.kind === "checking" ? state.preview : undefined;
+
   return (
-    <>
-      <ScreenHeader caption="Sprout" title="Is this plant safe to keep?">
+    <HillPage look={look} title="What's growing by your house?" sub="Some plants spread, and some burn easily." art={<PlantArt />} photo={photo}>
+      <input
+        ref={input}
+        id="sprout-photo"
+        className={styles.file}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        onChange={(e) => onFile(e.target.files?.[0])}
+      />
+
+      {state.kind === "idle" && (
+        <>
+          <h2 className="sectionTitle">Point your camera at one plant</h2>
+          <p className={styles.lead}>
+            A clear leaf, flower or fruit works best. I&apos;ll tell you if it&apos;s invasive or fire-prone in {regionName(region)}, and what to plant instead.
+          </p>
+          <label htmlFor="sprout-photo" className={hill.action}>
+            <Icon name="camera" size={22} /> Scan a plant
+          </label>
+        </>
+      )}
+
+      {(state.kind === "idle" || state.kind === "checking") && (
         <div className="segmented" role="radiogroup" aria-label="Your region">
           {REGIONS.map((r) => (
             <button
@@ -113,39 +141,11 @@ export function SproutScanner() {
             </button>
           ))}
         </div>
-      </ScreenHeader>
-
-      <input
-        ref={input}
-        id="sprout-photo"
-        className={styles.file}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        onChange={(e) => onFile(e.target.files?.[0])}
-      />
-
-      {state.kind === "idle" && (
-        <>
-          <label htmlFor="sprout-photo" className={styles.scanCard}>
-            <span className={styles.scanIcon}>
-              <Icon name="camera" size={34} />
-            </span>
-            <span className={styles.scanTitle}>Scan a plant</span>
-            <span className={styles.scanSub}>Take a photo or choose one</span>
-          </label>
-          <p className="muted">
-            Fill the frame with one plant. A clear leaf, flower or fruit works best. I&apos;ll tell you if it&apos;s invasive or
-            fire-prone in {regionName(region)}, and what to plant instead.
-          </p>
-          <RecentScans />
-        </>
       )}
+      {state.kind === "idle" && <RecentScans />}
 
       {state.kind === "checking" && (
         <section className={styles.checking} aria-live="polite">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={state.preview} alt="Your photo" className={styles.photo} />
           <p className={styles.status}>
             <span className={styles.spinner} aria-hidden="true" /> Looking closely at your plant…
           </p>
@@ -161,8 +161,8 @@ export function SproutScanner() {
         </section>
       )}
 
-      {state.kind === "result" && <Result preview={state.preview} photo={state.photo} result={state.result} onPick={pick} onReset={reset} />}
-    </>
+      {state.kind === "result" && <Result photo={state.photo} result={state.result} onPick={pick} onReset={reset} />}
+    </HillPage>
   );
 }
 
@@ -201,13 +201,11 @@ function RecentScans() {
 }
 
 function Result({
-  preview,
   photo,
   result,
   onPick,
   onReset,
 }: {
-  preview: string;
   photo?: Blob;
   result: SproutResult;
   onPick: (c: SproutCandidate) => void;
@@ -229,8 +227,6 @@ function Result({
   return (
     <div className={styles.result} aria-live="polite">
       <section className={styles.idCard}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={preview} alt="Your photo" className={styles.hero} />
         <div className={styles.idText}>
           <ConfidenceChip level={id.level} confirmed={!!id.confirmedByUser} />
           <h2 className={styles.plantName}>{name}</h2>

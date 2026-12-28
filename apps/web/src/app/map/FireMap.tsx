@@ -1,25 +1,34 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type * as Atlas from "azure-maps-control";
-import { buildTimeline, replayAt, type Alert, type Place, type FeedId, type ReplayTimeline } from "@sylvia/core";
+import { buildTimeline, mapOutlook, replayAt, type Alert, type Place, type FeedId, type ReplayTimeline } from "@sylvia/core";
+import { OrderStrip } from "@/components/HillPage";
+import { PlaceBar, useHill } from "@/components/HillScene";
+import { Icon } from "@/components/Icon";
+import hill from "@/components/hill.module.css";
+import { useLook } from "@/lib/look";
 import { DetailCard, type Selected } from "./DetailCard";
-import { HEAT_AGE, TimeBar } from "./TimeBar";
+import { LayerSheet } from "./LayerSheet";
+import { HEAT_AGE } from "./TimeBar";
 import { ReplayAlert, ReplayBar, ReplayHeader } from "./ReplayBar";
 import { ReportSheet } from "./ReportSheet";
 import { isDark } from "@/lib/theme";
 import styles from "./map.module.css";
 
+type Group = "Fire" | "Smoke" | "Official" | "Plants";
+const GROUPS: Group[] = ["Fire", "Smoke", "Official", "Plants"];
 type LayerId = "evac" | "named" | "reports" | "fires" | "hotspots" | "aqhi" | "pm25" | "nodes" | "sightings";
-const LAYERS: { id: LayerId; label: string; swatch: string }[] = [
-  { id: "evac", label: "Evacuation areas", swatch: "#9c1c1c" },
-  { id: "named", label: "Named fires", swatch: "linear-gradient(90deg, #9c1c1c 0 34%, #e07a2c 34% 67%, #4f7d3a 67%)" },
-  { id: "reports", label: "Resident reports", swatch: "#6b7570" },
-  { id: "fires", label: "Fire areas", swatch: "var(--ember)" },
-  { id: "hotspots", label: "Satellite heat", swatch: "#e8771a" },
-  { id: "aqhi", label: "Air quality", swatch: "var(--sky)" },
-  { id: "pm25", label: "Smoke sensors", swatch: "#7a5fb3" },
-  { id: "nodes", label: "Sylvia Nodes", swatch: "var(--pine)" },
-  { id: "sightings", label: "Invasive sightings", swatch: "var(--moss)" },
+const LAYERS: { id: LayerId; label: string; swatch: string; group: Group }[] = [
+  { id: "evac", label: "Evacuation areas", swatch: "#9c1c1c", group: "Official" },
+  { id: "named", label: "Named fires", swatch: "linear-gradient(90deg, #9c1c1c 0 34%, #e07a2c 34% 67%, #4f7d3a 67%)", group: "Fire" },
+  // Reports of flames and glow follow Fire; smoke and ash follow Smoke (see reportFilter).
+  { id: "reports", label: "Resident reports", swatch: "#6b7570", group: "Fire" },
+  { id: "fires", label: "Fire areas", swatch: "#d9480f", group: "Fire" },
+  { id: "hotspots", label: "Satellite heat", swatch: "#e8771a", group: "Fire" },
+  { id: "aqhi", label: "Air quality", swatch: "#245f80", group: "Smoke" },
+  { id: "pm25", label: "Smoke sensors", swatch: "#7a5fb3", group: "Smoke" },
+  { id: "nodes", label: "Sylvia Nodes", swatch: "radial-gradient(circle, #173a29 0 45%, #f2b632 46%)", group: "Smoke" },
+  { id: "sightings", label: "Invasive plant sightings", swatch: "#66904f", group: "Plants" },
 ];
 
 // The feeds behind each layer. A layer with a broken feed says "unavailable" instead of a count that looks like "none".
@@ -78,6 +87,14 @@ interface Replay {
   timeline: ReplayTimeline;
 }
 
+const REPORT_GROUP: Record<string, Group> = { flames: "Fire", glow: "Fire", smoke: "Smoke", ash: "Smoke" };
+/** Shows only the reports that belong to the groups that are on. */
+function reportFilter(groups: Record<Group, boolean>) {
+  const kinds = Object.keys(REPORT_GROUP).filter((k) => groups[REPORT_GROUP[k]!]);
+  return ["in", ["get", "reportKind"], ["literal", kinds]] as unknown as Atlas.BubbleLayerOptions["filter"];
+}
+const house = (label: string) => `<svg width="34" height="34" viewBox="0 0 34 34" role="img" aria-label="${label}"><path d="M4 17L17 5L30 17V29H4Z" fill="#fff" stroke="#173a29" stroke-width="3" stroke-linejoin="round"/></svg>`;
+
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
 
 export function FireMap() {
@@ -85,6 +102,12 @@ export function FireMap() {
   const layerRefs = useRef<Partial<Record<LayerId, Atlas.layer.Layer[]>>>({});
   const ring = useRef<Atlas.source.DataSource | undefined>(undefined);
   const [visible, setVisible] = useState<Record<LayerId, boolean>>({ evac: true, named: true, reports: true, fires: true, hotspots: true, aqhi: true, pm25: true, nodes: true, sightings: true });
+  const [groups, setGroups] = useState<Record<Group, boolean>>({ Fire: true, Smoke: true, Official: true, Plants: true });
+  const [layersOpen, setLayersOpen] = useState(false);
+  const tint = useRef<Atlas.layer.PolygonLayer | undefined>(undefined);
+  const look = useLook();
+  const { mood, night } = look.outlook;
+  useHill({ mood, night, snow: look.snow });
   const [counts, setCounts] = useState<Partial<Record<LayerId, number>>>({});
   const [down, setDown] = useState<FeedId[]>([]);
   const [selected, setSelected] = useState<Selected | undefined>();
@@ -130,7 +153,7 @@ export function FireMap() {
       map = new atlas.Map(el.current, {
         center: place ? [place.lon, place.lat] : [-105, 52],
         zoom: place ? 7 : 3.4,
-        style: dark ? "grayscale_dark" : "grayscale_light",
+        style: dark ? "night" : "road",
         language: "en-US",
         view: "Auto",
         showFeedbackLink: false,
@@ -142,9 +165,36 @@ export function FireMap() {
         // Development only: lets tests drive the map from the browser console.
         if (process.env.NODE_ENV !== "production") (window as unknown as { __sylviaMap?: Atlas.Map }).__sylviaMap = map;
         mapRef.current = map;
+        // Home sits in the clear part of the map, below the words at the top.
+        if (place) map.setCamera({ center: [place.lon, place.lat], zoom: 7, centerOffset: [0, el.current!.clientWidth < 700 ? -62 : -40], type: "jump" });
         atlasRef.current = atlas;
         const controlStyle = (dark ? "dark" : "light") as Atlas.ControlStyle;
         map.controls.add([new atlas.control.ZoomControl({ style: controlStyle, zoomDelta: 1 }), new atlas.control.CompassControl({ style: controlStyle, rotationDegreesDelta: 15 })], { position: atlas.ControlPosition.BottomRight });
+
+        // The hill's colours over Microsoft's map, under its labels, so the map belongs to the same place as Home.
+        const land = new atlas.source.DataSource();
+        land.add(new atlas.data.Polygon([[[-179, 20], [-20, 20], [-20, 84], [-179, 84], [-179, 20]]]));
+        map.sources.add(land);
+        tint.current = new atlas.layer.PolygonLayer(land, "tint", { fillColor: css("--h1"), fillOpacity: dark ? 0.35 : 0.42 });
+        map.layers.add(tint.current, "labels");
+        // Distance from home, so "47 km away" means something at a glance.
+        if (place) {
+          const rings = new atlas.source.DataSource();
+          for (const km of [25, 50]) {
+            const path = atlas.math.getRegularPolygonPath([place.lon, place.lat], km, 90, atlas.math.DistanceUnits.kilometers, 0);
+            rings.add(new atlas.data.LineString(path));
+            rings.add(new atlas.data.Feature(new atlas.data.Point(atlas.math.getDestination([place.lon, place.lat], 180, km, atlas.math.DistanceUnits.kilometers)), { label: `${km} km` }));
+          }
+          map.sources.add(rings);
+          map.layers.add([
+            new atlas.layer.LineLayer(rings, "rings", { strokeColor: dark ? "#f0f5ec" : "#0e2f33", strokeOpacity: 0.55, strokeWidth: 1.5, strokeDashArray: [2, 3], filter: ["==", ["geometry-type"], "LineString"] as unknown as Atlas.LineLayerOptions["filter"] }),
+            new atlas.layer.SymbolLayer(rings, "rings-label", {
+              iconOptions: { image: "none" },
+              filter: ["==", ["geometry-type"], "Point"] as unknown as Atlas.SymbolLayerOptions["filter"],
+              textOptions: { textField: ["get", "label"], size: 13, font: ["SegoeUi-Bold"], color: dark ? "#f0f5ec" : "#0e2f33", haloColor: dark ? "#11231b" : "#d8e8da", haloWidth: 2, anchor: "top", offset: [0, 0.3] },
+            }),
+          ]);
+        }
 
         // Smoke sensors bunch up in towns, so nearby ones merge into a group that splits apart as you zoom in.
         const sources = Object.fromEntries(
@@ -154,7 +204,7 @@ export function FireMap() {
         type Filter = Atlas.BubbleLayerOptions["filter"];
         const isPoint = ["==", ["geometry-type"], "Point"] as unknown as Filter;
         const isPolygon = ["any", ["==", ["geometry-type"], "Polygon"], ["==", ["geometry-type"], "MultiPolygon"]] as unknown as Filter;
-        const ember = css("--ember");
+        const ember = "#d9480f";
         const isGroup = ["has", "point_count"] as unknown as Filter;
         const isSingle = ["!", ["has", "point_count"]] as unknown as Filter;
 
@@ -200,7 +250,7 @@ export function FireMap() {
             }),
           ],
           aqhi: [
-            new atlas.layer.BubbleLayer(sources.aqhi, "aqhi", { color: css("--sky"), radius: 13, strokeColor: "#ffffff", strokeWidth: 1.5 }),
+            new atlas.layer.BubbleLayer(sources.aqhi, "aqhi", { color: "#245f80", radius: 13, strokeColor: "#ffffff", strokeWidth: 1.5 }),
             new atlas.layer.SymbolLayer(sources.aqhi, "aqhi-label", {
               iconOptions: { image: "none" },
               textOptions: { textField: ["to-string", ["round", ["get", "value"]]], color: "#ffffff", size: 13, font: ["SegoeUi-Bold"], anchor: "center", offset: [0, 0], allowOverlap: true, ignorePlacement: true },
@@ -228,13 +278,13 @@ export function FireMap() {
             }),
           ],
           nodes: [
-            new atlas.layer.BubbleLayer(sources.nodes, "nodes", { color: css("--pine"), radius: 11, strokeColor: "#ffffff", strokeWidth: 2 }),
+            new atlas.layer.BubbleLayer(sources.nodes, "nodes", { color: "#173a29", radius: 12, strokeColor: "#f2b632", strokeWidth: 4 }),
             new atlas.layer.SymbolLayer(sources.nodes, "nodes-label", {
               iconOptions: { image: "none" },
               textOptions: { textField: ["case", ["has", "value"], ["to-string", ["round", ["get", "value"]]], ""], color: "#ffffff", size: 11, font: ["SegoeUi-Bold"], anchor: "center", offset: [0, 0], allowOverlap: true, ignorePlacement: true },
             }),
           ],
-          sightings: [new atlas.layer.BubbleLayer(sources.sightings, "sightings", { color: css("--moss"), radius: 6, strokeColor: "#ffffff", strokeWidth: 1.5 })],
+          sightings: [new atlas.layer.BubbleLayer(sources.sightings, "sightings", { color: "#66904f", radius: 7, strokeColor: "#ffffff", strokeWidth: 1.5 })],
         };
         for (const id of ["evac", "fires", "hotspots", "named", "pm25", "aqhi", "nodes", "sightings", "reports"] as LayerId[]) {
           for (const layer of layerRefs.current[id]!) map.layers.add(layer);
@@ -260,7 +310,7 @@ export function FireMap() {
         // Ring around the tapped point, so it's clear which dot in a cluster the card is about.
         ring.current = new atlas.source.DataSource();
         map.sources.add(ring.current);
-        map.layers.add(new atlas.layer.BubbleLayer(ring.current, "selected", { color: "transparent", radius: 18, strokeColor: css("--ink"), strokeWidth: 3 }));
+        map.layers.add(new atlas.layer.BubbleLayer(ring.current, "selected", { color: "transparent", radius: 18, strokeColor: dark ? "#ffffff" : "#0e2f33", strokeWidth: 3 }));
 
         // One tap handler for the whole map. A finger covers ~44 px, far more than a 8 px heat dot, so a tap picks
         // the nearest point within TAP_RADIUS; fire areas count only when no point is near. Empty map closes the card.
@@ -295,7 +345,7 @@ export function FireMap() {
         });
 
         if (place) {
-          map.markers.add(new atlas.HtmlMarker({ position: [place.lon, place.lat], htmlContent: `<div class="${styles.home}" title="Your home"></div>` }));
+          map.markers.add(new atlas.HtmlMarker({ position: [place.lon, place.lat], htmlContent: house("Your home"), anchor: "center" }));
         }
 
         // Only the newest request may update the map: a slow earlier one must not overwrite where you've moved to.
@@ -341,17 +391,24 @@ export function FireMap() {
 
   useEffect(() => {
     for (const id of Object.keys(visible) as LayerId[]) {
-      layerRefs.current[id]?.forEach((l) => l.setOptions({ visible: visible[id] && !replay }));
+      const inGroup = id === "reports" ? groups.Fire || groups.Smoke : groups[LAYERS.find((l) => l.id === id)!.group];
+      layerRefs.current[id]?.forEach((l) => l.setOptions({ visible: visible[id] && inGroup && !replay }));
     }
-  }, [visible, counts, replay]);
+    layerRefs.current.reports?.forEach((l) => l.setOptions({ filter: reportFilter(groups) } as Atlas.BubbleLayerOptions));
+  }, [visible, groups, counts, replay]);
+
+  // The mood can arrive after the map does (or change), so the tint follows it.
+  useEffect(() => {
+    tint.current?.setOptions({ fillColor: css("--h1"), fillOpacity: mood === "order" ? 0.66 : mood === "smoke" ? 0.55 : isDark() ? 0.35 : 0.42 });
+  }, [mood, night, look.snow, counts]);
 
   useEffect(() => {
-    smokeLayer.current?.setOptions({ visible: smokeOn && !replay, tileUrl: smokeTiles(smokeAhead) });
-  }, [smokeOn, smokeAhead, replay, counts]);
+    smokeLayer.current?.setOptions({ visible: smokeOn && groups.Smoke && !replay, tileUrl: smokeTiles(smokeAhead) });
+  }, [smokeOn, smokeAhead, groups.Smoke, replay, counts]);
 
   useEffect(() => {
-    fwiLayer.current?.setOptions({ visible: fwiOn && !replay });
-  }, [fwiOn, replay, counts]);
+    fwiLayer.current?.setOptions({ visible: fwiOn && groups.Fire && !replay });
+  }, [fwiOn, groups.Fire, replay, counts]);
 
   async function startReplay() {
     setStatus("Loading the replay…");
@@ -389,7 +446,7 @@ export function FireMap() {
     if (!map || !atlas || !r) return;
     r.layers.forEach((l) => l.setOptions({ visible: !!replay }));
     if (replay) {
-      r.marker = new atlas.HtmlMarker({ position: [replay.home.lon, replay.home.lat], htmlContent: `<div class="${styles.home}" title="${replay.home.name}"></div>` });
+      r.marker = new atlas.HtmlMarker({ position: [replay.home.lon, replay.home.lat], htmlContent: house("The home in this replay"), anchor: "center" });
       map.markers.add(r.marker);
       // Frame the whole fire and the replay home, clear of the alert banner and the bottom bar.
       const pts = [...replay.timeline.detections.map((d) => [d.location.lon, d.location.lat]), [replay.home.lon, replay.home.lat]];
@@ -450,65 +507,102 @@ export function FireMap() {
     layerRefs.current.hotspots?.[0]?.setOptions({ filter: ["<=", ["get", "ageH"], heatHours] } as Atlas.BubbleLayerOptions);
   }, [heatHours, counts]);
 
+  const isDown = (id: LayerId) => !!LAYER_FEEDS[id]?.some((f) => down.includes(f));
+  const missing = LAYERS.filter((l) => groups[l.group] && isDown(l.id)).map((l) => l.label.toLowerCase());
+  const groupCount = (g: Group) => LAYERS.filter((l) => l.group === g).reduce((n, l) => n + (counts[l.id] ?? 0), 0);
+  const words = look.c ? mapOutlook(look.c, look.outlook) : { title: look.place ? `Around ${look.place.name}` : "Fires and smoke", sub: look.place ? "" : "Set your home on the Home tab to see distances." };
+  const sheetGroups = GROUPS.map((g) => ({
+    name: g,
+    rows: [
+      ...LAYERS.filter((l) => l.group === g).map((l) => ({
+        id: l.id, label: l.label, swatch: l.swatch, on: visible[l.id] && groups[g], count: counts[l.id], down: isDown(l.id),
+        onToggle: () => {
+          // Switching a layer on also switches its group on, so it never stays hidden.
+          const next = !(visible[l.id] && groups[g]);
+          setVisible((v) => ({ ...v, [l.id]: next }));
+          if (next) setGroups((o) => ({ ...o, [g]: true }));
+        },
+      })),
+      ...(g === "Fire" ? [{ id: "fwi", label: "Fire Weather Index", swatch: "linear-gradient(90deg, #2b44ff, #2fd12f, #ffff2e, #e0a000, #ff2a2a)", on: fwiOn && groups.Fire, onToggle: () => { setFwiOn(!(fwiOn && groups.Fire)); setGroups((o) => ({ ...o, Fire: true })); } }] : []),
+      ...(g === "Smoke" ? [{ id: "smoke", label: "Smoke forecast", swatch: "linear-gradient(90deg, #22c4f0, #ffe933, #ff3333)", on: smokeOn && groups.Smoke, onToggle: () => { setSmokeOn(!(smokeOn && groups.Smoke)); setGroups((o) => ({ ...o, Smoke: true })); } }] : []),
+    ],
+  }));
+
   return (
     <div className={styles.wrap}>
-      {/* Phones: the panel's children float over the map. Tablet and up: they stack in a side panel. */}
-      <aside className={styles.panel} aria-label="Map controls">
-      <h1 className={styles.panelTitle}>Map</h1>
-      {replay && <ReplayHeader name={replay.name} dateLabel={replay.dateLabel} onExit={exitReplay} />}
-      {replay && !selected && <ReplayAlert alerts={replayAlerts} open={alertOpen} onToggle={() => setAlertOpen((o) => !o)} />}
-      <div className={styles.chips} role="group" aria-label="Map layers" hidden={!!replay}>
-        {LAYERS.map((l) => (
-          <button
-            key={l.id}
-            type="button"
-            className={styles.chip}
-            aria-pressed={visible[l.id]}
-            onClick={() => setVisible((v) => ({ ...v, [l.id]: !v[l.id] }))}
-          >
-            <span className={styles.swatch} style={{ background: l.swatch }} aria-hidden="true" />
-            {l.label}
-            {LAYER_FEEDS[l.id]?.some((f) => down.includes(f)) ? (
-              <span className={styles.unavailable}>{counts[l.id] ? `${counts[l.id]} · may be out of date` : "unavailable"}</span>
-            ) : (
-              counts[l.id] !== undefined && <span className={styles.count}>{counts[l.id]}</span>
-            )}
-          </button>
-        ))}
-        <button type="button" className={styles.chip} aria-pressed={smokeOn} onClick={() => setSmokeOn((s) => !s)}>
-          <span className={styles.swatch} style={{ background: "linear-gradient(90deg, #22c4f0, #ffe933, #ff3333)" }} aria-hidden="true" />
-          Smoke forecast
-        </button>
-        <button type="button" className={styles.chip} aria-pressed={fwiOn} onClick={() => setFwiOn((s) => !s)}>
-          <span className={styles.swatch} style={{ background: "linear-gradient(90deg, #2b44ff, #2fd12f, #ffff2e, #e0a000, #ff2a2a)" }} aria-hidden="true" />
-          Fire Weather Index
-        </button>
+      <div className={styles.stage}>
+        <div ref={el} className={styles.map} role="region" aria-label="Map of fires, smoke and air quality" />
+        <div className={styles.top}>
+          {replay ? (
+            <>
+              <h1 className="sr-only">Map</h1>
+              <ReplayHeader name={replay.name} dateLabel={replay.dateLabel} onExit={exitReplay} />
+              {!selected && <ReplayAlert alerts={replayAlerts} open={alertOpen} onToggle={() => setAlertOpen((o) => !o)} />}
+            </>
+          ) : (
+            <div className={styles.words}>
+              {look.place && <PlaceBar name={look.place.name} right={look.c?.weather && `${look.c.weather.tempC}°`} />}
+              <h1 className={styles.title}>{words.title}</h1>
+              {words.sub && <p className={styles.sub}>{words.sub}</p>}
+            </div>
+          )}
+        </div>
+        {status && <p className={styles.status} aria-live="polite">{status}</p>}
       </div>
-      {status && <p className={styles.status} aria-live="polite">{status}</p>}
-      {/* On phones a card replaces the time bar; on bigger screens both fit in the panel. */}
-      <div className={selected ? styles.phoneHidden : undefined}>
-      {!replay && <TimeBar hours={heatHours} onHours={setHeatHours} onReplay={startReplay} onReport={() => setReporting(true)} smoke={smokeOn ? { aheadH: smokeAhead, at: HOUR_NOW() + smokeAhead * HOUR, onAhead: setSmokeAhead } : undefined} fwi={fwiOn} />}
-      {replay && (
-        <ReplayBar
-          start={replay.timeline.start}
-          end={replay.timeline.end}
-          t={t}
-          playing={playing}
-          caption={caption}
-          onPlay={() => {
-            if (!playing && t >= replay.timeline.end) setT(replay.timeline.start);
-            setPlaying((p) => !p);
-          }}
-          onScrub={(next) => {
-            setPlaying(false);
-            setT(next);
-          }}
-        />
-      )}
-      </div>
-      {selected && <DetailCard item={selected} onClose={() => { setSelected(undefined); ring.current?.clear(); }} />}
+
+      <aside className={`${hill.low} ${styles.panel}`} aria-label="Map controls">
+        {selected ? (
+          <DetailCard item={selected} onClose={() => { setSelected(undefined); ring.current?.clear(); }} />
+        ) : replay ? (
+          <ReplayBar
+            start={replay.timeline.start}
+            end={replay.timeline.end}
+            t={t}
+            playing={playing}
+            caption={caption}
+            onPlay={() => {
+              if (!playing && t >= replay.timeline.end) setT(replay.timeline.start);
+              setPlaying((p) => !p);
+            }}
+            onScrub={(next) => {
+              setPlaying(false);
+              setT(next);
+            }}
+          />
+        ) : (
+          <>
+            {mood === "order" && <OrderStrip />}
+            <div className={styles.groups} role="group" aria-label="Map layers">
+              {GROUPS.map((g) => (
+                <button key={g} type="button" className={styles.group} aria-pressed={groups[g]} onClick={() => setGroups((o) => ({ ...o, [g]: !o[g] }))}>
+                  {g}
+                  {Object.keys(counts).length > 0 && <span className={styles.groupCount}>{groupCount(g)}</span>}
+                </button>
+              ))}
+            </div>
+            {missing.length > 0 && <p className={styles.missing}>Not available right now: {missing.join(", ")}.</p>}
+            <button type="button" className={hill.action} onClick={() => setReporting(true)}>
+              Report what you see
+            </button>
+            <div className={styles.quiet}>
+              <button type="button" onClick={() => setLayersOpen(true)}>
+                All layers
+              </button>
+              <button type="button" onClick={startReplay}>
+                <Icon name="play" size={16} /> Replay a past fire
+              </button>
+            </div>
+          </>
+        )}
       </aside>
-      <div ref={el} className={styles.map} role="region" aria-label="Map of fires, smoke and air quality" />
+      <LayerSheet
+        open={layersOpen}
+        onClose={() => setLayersOpen(false)}
+        groups={sheetGroups}
+        heat={{ hours: heatHours, onHours: setHeatHours }}
+        smoke={smokeOn && groups.Smoke ? { aheadH: smokeAhead, at: HOUR_NOW() + smokeAhead * HOUR, onAhead: setSmokeAhead } : undefined}
+        fwi={fwiOn && groups.Fire}
+      />
       <ReportSheet
         open={reporting}
         onClose={() => setReporting(false)}

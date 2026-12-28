@@ -1,21 +1,7 @@
 .file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
-/* The big scan button: a label for the hidden file input. */
-.scanCard {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1);
-  min-height: 220px; padding: var(--space-6) var(--space-4); border-radius: 28px;
-  background: var(--pine-deep); color: var(--on-pine-deep); text-align: center; cursor: pointer;
-  transition: transform 0.1s;
-}
-.scanCard:active { transform: scale(0.98); }
-.file:focus-visible + .scanCard, .scanCard:focus-within { box-shadow: var(--focus-ring); }
-@media (prefers-reduced-motion: reduce) { .scanCard { transition: none; } }
-.scanIcon {
-  display: inline-flex; align-items: center; justify-content: center; width: 76px; height: 76px; margin-bottom: var(--space-3);
-  border-radius: 50%; background: color-mix(in srgb, var(--on-pine-deep) 16%, transparent);
-}
-.scanTitle { font: var(--type-title); letter-spacing: var(--type-title-tracking); }
-.scanSub { font: var(--type-body-sm); color: color-mix(in srgb, var(--on-pine-deep) 80%, transparent); }
+.file:focus-visible ~ label { box-shadow: var(--focus-ring); }
+.lead { margin: 0; color: var(--mut); }
 
 .recent { display: grid; gap: var(--space-2); }
 .recentThumb { flex: none; width: 44px; height: 44px; border-radius: var(--radius-md); object-fit: cover; background: var(--moss-soft); display: block; }
@@ -25,7 +11,6 @@
 .status_introduced, .status_unknown { color: var(--ink-muted); }
 
 .checking { display: grid; gap: var(--space-4); justify-items: start; }
-.photo { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 24px; }
 .status { display: flex; align-items: center; gap: var(--space-3); margin: 0; font-weight: 600; }
 .spinner {
   width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid var(--line); border-top-color: var(--pine);
@@ -43,7 +28,6 @@
 /* Result */
 .result { display: grid; gap: var(--space-4); }
 .idCard { display: grid; gap: var(--space-3); }
-.hero { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 24px; display: block; }
 .idText { display: grid; gap: var(--space-1); justify-items: start; min-width: 0; }
 .plantName { font: var(--type-display); letter-spacing: var(--type-display-tracking); margin: var(--space-1) 0 0; }
 .sci { font-style: italic; color: var(--ink-muted); margin: 0; }
@@ -66,7 +50,6 @@
 
 .verdict { display: grid; gap: var(--space-3); padding: var(--space-5) var(--space-4); border-radius: var(--radius-lg); background: var(--paper-raised); }
 .verdict_invasive { background: var(--ember-soft); }
-.verdict_native { background: var(--moss-soft); }
 .verdictHead { display: flex; align-items: center; gap: var(--space-2); font: var(--type-title); letter-spacing: var(--type-title-tracking); margin: 0; }
 .verdict_invasive .verdictHead { color: var(--ember); }
 .verdict_native .verdictHead { color: var(--pine); }

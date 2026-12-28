@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { YARD_STEPS } from "@/components/HillArt";
 import { CHECKLIST, checklistProgress, FIRESMART_SOURCE, ZONES, type ChecklistItem, type Place } from "@sylvia/core";
 import { Icon } from "@/components/Icon";
 import { withDevice } from "@/lib/device";
@@ -8,11 +9,11 @@ import styles from "./profile.module.css";
 
 const zones = Object.keys(ZONES) as ChecklistItem["zone"][];
 
-export function FireSmartChecklist() {
+/** The ticks, loaded once and saved a moment after the last change. */
+export function useChecklist() {
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [loaded, setLoaded] = useState(false);
   const [saved, setSaved] = useState("");
-  const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
@@ -44,28 +45,28 @@ export function FireSmartChecklist() {
     }, 600);
   }
 
+  return { done, loaded, saved, toggle };
+}
+
+/** The five steps the yard drawing shows, then the full list behind one button. */
+export function FireSmartChecklist({ done, loaded, saved, toggle }: ReturnType<typeof useChecklist>) {
+  const [open, setOpen] = useState(false);
   const p = checklistProgress(done);
   return (
-    <section className={styles.section} aria-labelledby="firesmart">
-      <h2 id="firesmart" className="sectionTitle">FireSmart checklist</h2>
-      <div className={styles.progressCard}>
-        <div className={styles.progressTop}>
-          <span className={styles.progressBig}>{p.percent}%</span>
-          <span className={styles.progressText} aria-live="polite">{p.done} of {p.total} done{saved && ` · ${saved}`}</span>
-        </div>
-        <div className={styles.progress} role="progressbar" aria-valuenow={p.percent} aria-valuemin={0} aria-valuemax={100} aria-label="Checklist progress">
-          <span style={{ width: `${p.percent}%` }} />
-        </div>
-        <p className={styles.progressNote}>
-          Small steps around your home make it much harder for embers to start a fire. Based on{" "}
-          <a href={FIRESMART_SOURCE.url} target="_blank" rel="noreferrer">{FIRESMART_SOURCE.name}</a> guidance.
-        </p>
-        <button type="button" className={styles.stepsToggle} aria-expanded={open} aria-controls="firesmart-steps" onClick={() => setOpen((o) => !o)}>
-          {open ? "Hide the steps" : `Show the ${p.total} steps`}
-          <Icon name="chevronDown" size={20} className={styles.stepsChevron} />
-        </button>
+    <section className={styles.section} aria-label="FireSmart checklist">
+      <div>
+        {YARD_STEPS.map((s) => (
+          <button key={s.id} type="button" className={styles.yardStep} aria-pressed={!!done[s.id]} disabled={!loaded} onClick={() => toggle(s.id)}>
+            <span className={styles.yardTick}><Icon name="check" size={16} /></span>
+            {s.text}
+          </button>
+        ))}
       </div>
-      {/* Only the progress card shows until the steps are opened. */}
+      <p className={styles.progressText} aria-live="polite">{p.done} of {p.total} done{saved && ` · ${saved}`}</p>
+      <button type="button" className={styles.stepsToggle} aria-expanded={open} aria-controls="firesmart-steps" onClick={() => setOpen((o) => !o)}>
+        {open ? "Hide the steps" : `Show the ${p.total} steps`}
+        <Icon name="chevronDown" size={20} className={styles.stepsChevron} />
+      </button>
       <div id="firesmart-steps" className={styles.steps} hidden={!open}>
       {!loaded && <p className="muted">Loading…</p>}
       {/* One collapsed row per zone with its progress; open a zone to see and tick its steps. */}
@@ -97,6 +98,9 @@ export function FireSmartChecklist() {
             </details>
           );
         })}
+        <p className={styles.progressNote}>
+          Based on <a href={FIRESMART_SOURCE.url} target="_blank" rel="noreferrer">{FIRESMART_SOURCE.name}</a> guidance. Small steps make it much harder for embers to start a fire.
+        </p>
       </div>
     </section>
   );

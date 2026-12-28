@@ -1,5 +1,4 @@
 "use client";
-import { Icon } from "@/components/Icon";
 import styles from "./map.module.css";
 
 /** Colours for satellite heat by age; the map layer and this legend share them. */
@@ -20,56 +19,60 @@ const FWI_CLASSES = [
 
 const forecastTime = (t: number) => new Date(t).toLocaleString("en-CA", { weekday: "short", hour: "numeric", timeZoneName: "short" });
 
-interface SmokeControl {
+export interface SmokeControl {
   aheadH: number;
   at: number;
   onAhead: (h: number) => void;
 }
 
-/**
- * Bottom bar on the map: how many hours of satellite heat to show, the age legend, the smoke forecast hour when that
- * layer is on, and the way into a replay.
- */
-export function TimeBar(props: { hours: number; onHours: (h: number) => void; onReplay: () => void; onReport: () => void; smoke?: SmokeControl; fwi?: boolean }) {
-  const { hours, onHours, onReplay, onReport, smoke, fwi } = props;
+/** What the Fire Weather Index colours mean. */
+export function FwiKey() {
   return (
-    <div className={styles.timebar}>
-      {fwi && (
-        <div className={styles.smokeBlock}>
-          <p className={styles.timeLabel}>Fire Weather Index, today</p>
-          <ul className={styles.legend} aria-label="Fire Weather Index classes">
-            {FWI_CLASSES.map((c) => (
-              <li key={c.label}>
-                <span className={styles.swatch} style={{ background: c.color }} aria-hidden="true" />
-                {c.label}
-              </li>
-            ))}
-          </ul>
-          <p className={styles.smokeKey}>How easily fires start and spread with today&apos;s weather · Natural Resources Canada (CWFIS)</p>
-        </div>
-      )}
-      {smoke && (
-        <div className={styles.smokeBlock}>
-          <label className={styles.timeLabel} htmlFor="smoke-ahead">
-            Smoke forecast for <b>{forecastTime(smoke.at)}</b>
-          </label>
-          <input
-            id="smoke-ahead"
-            className={styles.range}
-            type="range"
-            min={3}
-            max={48}
-            step={3}
-            value={smoke.aheadH}
-            onChange={(e) => smoke.onAhead(Number(e.target.value))}
-            aria-valuetext={`${smoke.aheadH} hours from now, ${forecastTime(smoke.at)}`}
-          />
-          <p className={styles.smokeKey}>
-            <span className={styles.smokeRamp} aria-hidden="true" />
-            <span>PM2.5 from wildfire smoke: 1 → 30 → 100+ µg/m³ · Environment Canada FireWork</span>
-          </p>
-        </div>
-      )}
+    <div className={styles.control}>
+      <p className={styles.timeLabel}>Fire Weather Index, today</p>
+      <ul className={styles.legend} aria-label="Fire Weather Index classes">
+        {FWI_CLASSES.map((c) => (
+          <li key={c.label}>
+            <span className={styles.swatch} style={{ background: c.color }} aria-hidden="true" />
+            {c.label}
+          </li>
+        ))}
+      </ul>
+      <p className={styles.smokeKey}>How easily fires start and spread with today&apos;s weather · Natural Resources Canada (CWFIS)</p>
+    </div>
+  );
+}
+
+/** Which hour of the smoke forecast the map shows. */
+export function SmokeControlBlock({ smoke }: { smoke: SmokeControl }) {
+  return (
+    <div className={styles.control}>
+      <label className={styles.timeLabel} htmlFor="smoke-ahead">
+        Smoke forecast for <b>{forecastTime(smoke.at)}</b>
+      </label>
+      <input
+        id="smoke-ahead"
+        className={styles.range}
+        type="range"
+        min={3}
+        max={48}
+        step={3}
+        value={smoke.aheadH}
+        onChange={(e) => smoke.onAhead(Number(e.target.value))}
+        aria-valuetext={`${smoke.aheadH} hours from now, ${forecastTime(smoke.at)}`}
+      />
+      <p className={styles.smokeKey}>
+        <span className={styles.smokeRamp} aria-hidden="true" />
+        <span>PM2.5 from wildfire smoke: 1 → 30 → 100+ µg/m³ · Environment Canada FireWork</span>
+      </p>
+    </div>
+  );
+}
+
+/** How many hours of satellite heat to show, and what the colours mean. */
+export function HeatControl({ hours, onHours }: { hours: number; onHours: (h: number) => void }) {
+  return (
+    <div className={styles.control}>
       <label className={styles.timeLabel} htmlFor="heat-hours">
         Satellite heat from the last <b>{hours} h</b>
       </label>
@@ -92,16 +95,6 @@ export function TimeBar(props: { hours: number; onHours: (h: number) => void; on
           </li>
         ))}
       </ul>
-      <div className={styles.barActions}>
-        <button type="button" className={`${styles.replayStart} ${styles.reportStart}`} onClick={onReport}>
-          <Icon name="flame" size={16} />
-          Report what you see
-        </button>
-        <button type="button" className={styles.replayStart} onClick={onReplay}>
-          <Icon name="play" size={16} />
-          Replay a past fire
-        </button>
-      </div>
     </div>
   );
 }

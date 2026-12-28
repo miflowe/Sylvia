@@ -3,11 +3,13 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { FIRE_DANGER, homeOutlook, SMOKE_THRESHOLDS, smokeLine, SOURCES, timeZoneFor, type Conditions, type FeedId, type HomeNotice, type NextStep, type Place, type SmokeForecast } from "@sylvia/core";
 import { Icon } from "@/components/Icon";
-import { HillScene, useHill } from "@/components/HillScene";
+import { HillScene, PlaceBar, useHill } from "@/components/HillScene";
 import { Sheet } from "@/components/Sheet";
 import { syncAlerts } from "@/lib/alerts";
 import { getLocation } from "@/lib/device";
 import { AskSylvia } from "./AskSylvia";
+import hill from "@/components/hill.module.css";
+import { rememberConditions } from "@/lib/look";
 import styles from "./home.module.css";
 
 const PLACE_KEY = "sylvia.place";
@@ -67,6 +69,7 @@ export function HomeDashboard() {
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "Couldn't load conditions.");
       setConditions(body);
+      rememberConditions(p, s, body);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't load conditions.");
     } finally {
@@ -94,35 +97,23 @@ export function HomeDashboard() {
   return <Hillside c={c} place={place} sensitive={sensitive} loading={loading} detail={detail} setDetail={setDetail} onChange={() => setPicking(true)} />;
 }
 
-function PlaceBar({ name, onChange, right }: { name: string; onChange: () => void; right?: string }) {
-  return (
-    <div className={styles.placeBar}>
-      <button type="button" className={styles.place} onClick={onChange} aria-label={`${name}. Change place`}>
-        <span>{name}</span>
-        <Icon name="chevronDown" size={18} />
-      </button>
-      {right && <span>{right}</span>}
-    </div>
-  );
-}
-
 /** The hill while readings load, or when they couldn't. */
 function Loading({ place, error, onChange, onRetry }: { place?: Place; error?: string; onChange?: () => void; onRetry?: () => void }) {
   useHill({ mood: "calm", night: false, snow: false });
   return (
-    <div className={styles.home}>
+    <div className={hill.page}>
       <HillScene mood="calm" night={false}>
         {place && onChange && <PlaceBar name={place.name} onChange={onChange} />}
         {place && (
           <div aria-live="polite">
-            <h1 className={styles.title}>{error ? "I couldn't check just now." : `Checking near ${place.name}…`}</h1>
-            {error && <p className={styles.sub}>{error}</p>}
+            <h1 className={hill.title}>{error ? "I couldn't check just now." : `Checking near ${place.name}…`}</h1>
+            {error && <p className={hill.sub}>{error}</p>}
           </div>
         )}
       </HillScene>
-      <div className={styles.low}>
+      <div className={hill.low}>
         {error && (
-          <button type="button" className={styles.action} onClick={onRetry}>
+          <button type="button" className={hill.action} onClick={onRetry}>
             Try again
           </button>
         )}
@@ -151,26 +142,26 @@ function Hillside({ c, place, sensitive, loading, detail, setDetail, onChange }:
 
   return (
     <>
-      <div className={styles.home}>
+      <div className={hill.page}>
         <HillScene mood={look.mood} night={look.night} lit={stepDone} wind={c.weather && { kmh: c.weather.windKmh, from: c.weather.windFrom }}>
           <PlaceBar name={place.name} onChange={onChange} right={c.weather && `${c.weather.tempC}°`} />
           <div aria-live="polite">
-            {look.hi && <p className={styles.hi}>{look.hi}</p>}
-            <h1 className={styles.title}>{look.title}</h1>
-            <p className={styles.sub}>{look.sub}</p>
+            {look.hi && <p className={hill.hi}>{look.hi}</p>}
+            <h1 className={hill.title}>{look.title}</h1>
+            <p className={hill.sub}>{look.sub}</p>
           </div>
         </HillScene>
 
-        <div className={styles.low}>
+        <div className={hill.low}>
           {notice && <NoticeActions n={notice} />}
           {noNotices && !notice && (
-            <p className={styles.warn}>
+            <p className={hill.warn}>
               Evacuation notices can&apos;t be checked right now. Look at {local ? <a href={local.url} target="_blank" rel="noreferrer">{local.name}</a> : "your local official sources"} instead.
             </p>
           )}
           {c.step && notice?.kind !== "order" && <StepCard step={c.step} done={stepDone} onToggle={toggleStep} />}
 
-          <ul className={styles.rows}>
+          <ul className={hill.rows}>
             <Row
               label="Air quality"
               value={c.aqhi ? `${Math.round(c.aqhi.value)}, ${c.aqhi.risk.toLowerCase()} risk` : isDown(c, "aqhi") ? "Not available right now" : "No station near you"}
@@ -231,13 +222,13 @@ const localFireSource = (c: Conditions) => (c.regionCode === "CA-BC" ? SOURCES.b
 function NoticeActions({ n }: { n: HomeNotice }) {
   return (
     <section className={styles.notice} aria-label="Official notice">
-      <a className={styles.action} href={n.url} target="_blank" rel="noreferrer">
+      <a className={hill.action} href={n.url} target="_blank" rel="noreferrer">
         Read the official {n.kind}
       </a>
-      <ul className={styles.rows}>
-        <li className={styles.row}><span className={styles.rowLabel}>In danger now?</span><span className={styles.rowValue}><a href="tel:911">Call 911</a></span></li>
-        <li className={styles.row}><span className={styles.rowLabel}>{n.kind === "order" ? "Take with you" : "Pack now"}</span><span className={styles.rowValue}>Medications, ID, phone, pets</span></li>
-        <li className={styles.row}><span className={styles.rowLabel}>Issued</span><span className={styles.rowValue}>{ago(n.issuedAt)}<small>{n.source.name}</small></span></li>
+      <ul className={hill.rows}>
+        <li className={hill.row}><span className={hill.rowLabel}>In danger now?</span><span className={hill.rowValue}><a href="tel:911">Call 911</a></span></li>
+        <li className={hill.row}><span className={hill.rowLabel}>{n.kind === "order" ? "Take with you" : "Pack now"}</span><span className={hill.rowValue}>Medications, ID, phone, pets</span></li>
+        <li className={hill.row}><span className={hill.rowLabel}>Issued</span><span className={hill.rowValue}>{ago(n.issuedAt)}<small>{n.source.name}</small></span></li>
       </ul>
     </section>
   );
@@ -246,15 +237,15 @@ function NoticeActions({ n }: { n: HomeNotice }) {
 function Row({ label, value, foot, onOpen }: { label: string; value: string; foot?: string; onOpen?: () => void }) {
   const body = (
     <>
-      <span className={styles.rowLabel}>{label}</span>
-      <span className={styles.rowValue}>
+      <span className={hill.rowLabel}>{label}</span>
+      <span className={hill.rowValue}>
         {value}
         {foot && <small>{foot}</small>}
       </span>
-      {onOpen && <Icon name="chevronRight" size={18} className={styles.rowMore} />}
+      {onOpen && <Icon name="chevronRight" size={18} className={hill.rowMore} />}
     </>
   );
-  return <li>{onOpen ? <button type="button" className={styles.row} onClick={onOpen}>{body}</button> : <div className={styles.row}>{body}</div>}</li>;
+  return <li>{onOpen ? <button type="button" className={hill.row} onClick={onOpen}>{body}</button> : <div className={hill.row}>{body}</div>}</li>;
 }
 
 const detailTitle: Record<Detail, string> = {
@@ -479,14 +470,14 @@ function PlacePicker({ onChoose, onCancel }: { onChoose: (p: Place) => void; onC
 
   useHill({ mood: "calm", night: false, snow: false });
   return (
-    <div className={styles.home}>
+    <div className={hill.page}>
       <HillScene mood="calm" night={false}>
-        <p className={styles.hi}>{onCancel ? "somewhere new" : "hello"}</p>
-        <h1 className={styles.title}>Where&apos;s home?</h1>
-        <p className={styles.sub}>I&apos;ll check smoke, air and fire near you. Your location stays on this device.</p>
+        <p className={hill.hi}>{onCancel ? "somewhere new" : "hello"}</p>
+        <h1 className={hill.title}>Where&apos;s home?</h1>
+        <p className={hill.sub}>I&apos;ll check smoke, air and fire near you. Your location stays on this device.</p>
       </HillScene>
-      <div className={styles.low}>
-      <button type="button" className={styles.action} onClick={useMine} disabled={busy}>
+      <div className={hill.low}>
+      <button type="button" className={hill.action} onClick={useMine} disabled={busy}>
         <Icon name="locate" size={20} /> {busy ? "Finding you…" : "Use my location"}
       </button>
       {message && <p role="alert" className={styles.error}>{message}</p>}

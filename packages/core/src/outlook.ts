@@ -90,3 +90,14 @@ export function homeOutlook(c: Conditions, sensitive: boolean, now = new Date())
           : "Air readings aren't available right now.";
   return { mood: "calm", hi, night, title, sub: !air && smoke ? `No air quality reading near you. ${heat}` : heat };
 }
+
+/** The sentence on the map: what is close to home. Never says "nothing" when the satellite feed isn't working. */
+export function mapOutlook(c: Conditions, look: Outlook): { title: string; sub: string } {
+  if (look.mood !== "calm") return { title: look.title, sub: look.sub };
+  const h = c.hotspots;
+  if (c.down?.some((d) => d.id === "firms")) return { title: "Heat data isn't available.", sub: "Satellite heat can't be checked right now. Look at official sources." };
+  return {
+    title: "Nothing close to home.",
+    sub: h.count ? `The nearest heat is ${Math.round(h.nearestKm ?? 0)} km away, not confirmed.` : `No satellite heat within ${h.radiusKm} km.`,
+  };
+}

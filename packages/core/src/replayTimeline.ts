@@ -10,13 +10,15 @@ import { evaluateAlerts, type OfficialNotice } from "./rules";
 export interface ReplayFrameInput {
   at: string;
   label: string;
-  hotspots: { location: LatLon; observedAt: string }[];
+  hotspots: Detection[];
   officials: OfficialNotice[];
 }
 
 export interface Detection {
   location: LatLon;
   observedAt: string;
+  /** The BC fire record nearest to this heat. A match by distance only. */
+  fire?: string;
 }
 
 export interface ReplayTimeline {

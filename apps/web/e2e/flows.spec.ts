@@ -46,8 +46,11 @@ test("map replay plays the fire, from an unverified advisory to the official ord
   await withHome(page);
   await page.goto("/map");
   await page.getByRole("button", { name: "Replay a past fire" }).click();
-  await expect(page.getByText(/Quilpituk Creek wildfire.*not live/)).toBeVisible();
+  await expect(page.getByText(/Quilpituk Creek and Bradley Creek wildfires.*not live/)).toBeVisible();
   await expect(page.getByText("Level 1 · Advisory · Unverified · Replay")).toBeVisible({ timeout: 30_000 });
+  // The first heat belongs to the fire 21 km away, and only that fire is named at this point.
+  await expect(page.getByText("Bradley Creek FSR", { exact: true })).toBeVisible();
+  await expect(page.getByText("Quilpituk Creek", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Level 3 · Official order · Replay")).toBeVisible({ timeout: 60_000 });
   await page.getByRole("button", { name: "Exit" }).click();
   await expect(page.locator('[aria-label="Map layers"]')).toBeVisible();
@@ -110,7 +113,7 @@ test("Replay walks from an unverified advisory to a relayed official order", asy
   await withHome(page);
   await page.goto("/alerts");
   await page.getByRole("button", { name: "Start replay" }).click();
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     const next = page.getByRole("button", { name: "Next moment" });
     await expect(next).toBeEnabled();
     await next.click();
@@ -120,8 +123,9 @@ test("Replay walks from an unverified advisory to a relayed official order", asy
   await expect(history.getByText("Level 3 · Official order")).toBeVisible();
   await expect(history.getByText("Level 2 · Official alert")).toBeVisible();
   await expect(history.getByText("Level 1 · Advisory · Unverified")).toBeVisible();
+  await expect(history.getByText("Fire activity near you")).toBeVisible(); // heat from the closer fire, early on Aug 2
   await page.getByRole("button", { name: "Reset" }).click();
-  await expect(page.getByText(/Removed 3 replay alerts/)).toBeVisible();
+  await expect(page.getByText(/Removed 4 replay alerts/)).toBeVisible();
 });
 
 test("checklist saves and survives a reload", async ({ page }) => {

@@ -12,6 +12,8 @@ export interface ReplayEvent {
   summary: string;
   home: { name: string; lat: number; lon: number };
   sources: { name: string; url: string }[];
+  /** The separate fires in this replay, and when each name may appear. */
+  fires?: { id: string; name: string; lat: number; lon: number; from: string; startDate: string; cause: string; sizeHa: number; url: string }[];
   frames: { at: string; label: string; dateOnly?: boolean; hotspots: { location: { lat: number; lon: number }; observedAt: string }[]; officials: OfficialNotice[] }[];
 }
 
@@ -26,8 +28,8 @@ export async function getEvent(id: string): Promise<ReplayEvent | undefined> {
 
 export async function listEvents() {
   const { resources } = await container("replayEvents")
-    .items.query<Pick<ReplayEvent, "id" | "name" | "dateLabel" | "summary" | "home" | "sources"> & { frames: { label: string }[] }>(
-      "SELECT c.id, c.name, c.dateLabel, c.summary, c.home, c.sources, ARRAY(SELECT VALUE { label: f.label } FROM f IN c.frames) AS frames FROM c",
+    .items.query<Pick<ReplayEvent, "id" | "name" | "dateLabel" | "summary" | "home" | "sources" | "fires"> & { frames: { label: string }[] }>(
+      "SELECT c.id, c.name, c.dateLabel, c.summary, c.home, c.sources, c.fires, ARRAY(SELECT VALUE { label: f.label } FROM f IN c.frames) AS frames FROM c",
     )
     .fetchAll();
   return resources;

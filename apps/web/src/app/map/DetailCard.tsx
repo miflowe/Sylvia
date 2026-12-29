@@ -44,7 +44,7 @@ export function DetailCard({ item, onClose }: { item: Selected; onClose: () => v
             {item.satellite && <div><dt>Satellite</dt><dd>{SATELLITES[item.satellite] ?? item.satellite}</dd></div>}
             {item.confidence && <div><dt>Confidence</dt><dd>{CONFIDENCE[item.confidence] ?? item.confidence}</dd></div>}
             {item.frp !== null && <div><dt>Heat output</dt><dd>{item.frp} MW</dd></div>}
-            {item.fireName && <div><dt>Likely part of</dt><dd>{item.fireName} ({item.fireStatus?.toLowerCase()}, {item.fireAgency})</dd></div>}
+            {item.fireName && <div><dt>Likely part of</dt><dd>{item.fireName}{item.fireStatus && ` (${item.fireStatus.toLowerCase()}, ${item.fireAgency})`}</dd></div>}
           </dl>
           <p className={styles.note}>
             Not a confirmed fire. Satellites also pick up controlled burns, flares and other heat sources.

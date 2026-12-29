@@ -18,6 +18,11 @@
 .aroundText { flex: 1; min-width: 0; }
 .aroundText small { display: block; font: var(--type-body-sm); color: var(--mut); }
 .aroundKm { flex: none; font-weight: 500; font-variant-numeric: tabular-nums; }
+.moments { display: none; }
+.moments li { border-top: 1px solid var(--rule); }
+.moments button { display: block; width: 100%; padding: 10px 0; border: 0; background: none; color: var(--mut); font: 500 16px/1.35 var(--font-sans); text-align: left; cursor: pointer; }
+.moments button[aria-current] { color: var(--on); font-weight: 700; }
+.moments small { display: block; font: var(--type-body-sm); color: var(--mut); }
 .group { display: grid; justify-items: center; align-content: center; min-height: 52px; padding: 0; border: 1.5px solid var(--rule); border-radius: 14px; background: none; color: var(--mut); font: 600 15px/1.2 var(--font-sans); cursor: pointer; }
 .group[aria-pressed="true"] { background: var(--on); border-color: var(--on); color: var(--g); }
 .groupCount { font: var(--type-data); font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -50,6 +55,7 @@
 .smokeRamp { flex: none; width: 56px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #22c4f0 0 30%, #ffe933 30% 50%, #ff9a3c 50% 65%, #ff3333 65% 85%, #7a0000 85%); }
 
 /* Replay mode */
+.fireName { display: inline-block; padding: 3px 9px; border-radius: 8px; background: #fff; color: #7a2408; font: 700 13px/1.3 var(--font-sans); white-space: nowrap; }
 .replayHead {
   display: flex; align-items: center; gap: var(--space-2);
   padding: max(var(--space-3), env(safe-area-inset-top)) var(--space-3) var(--space-2);
@@ -129,6 +135,7 @@
   .title { font-size: 34px; line-height: 1.05; }
   .sub { color: var(--mut); }
   .around { display: block; }
+  .moments { display: block; list-style: none; margin: var(--space-3) 0 0; padding: 0; }
 }
 @media (min-width: 1100px) and (min-height: 600px) and (min-device-width: 1100px) {
   .wrap { grid-template-columns: minmax(0, 1fr) 410px; }

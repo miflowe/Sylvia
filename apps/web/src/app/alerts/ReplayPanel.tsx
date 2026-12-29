@@ -93,7 +93,7 @@ export function ReplayPanel({ onAlerts }: { onAlerts?: () => void }) {
   return (
     <section className={styles.replayCard} aria-labelledby="replay-title">
       <p className="eyebrow">Replay · {event.dateLabel} · Not live data</p>
-      <h2 id="replay-title" className={styles.cardTitle}>Replay a real fire: {event.name}</h2>
+      <h2 id="replay-title" className={styles.cardTitle}>Replay real fires: {event.name}</h2>
       <p>{event.summary} See which alerts Sylvia would have sent to a home on {event.home.name.replace(" (replay home)", "")}, using the data available at each moment.</p>
 
       {!running ? (

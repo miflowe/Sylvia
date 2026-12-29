@@ -87,6 +87,7 @@ interface Replay {
   dateLabel: string;
   home: { name: string; lat: number; lon: number };
   timeline: ReplayTimeline;
+  fires: { id: string; name: string; lat: number; lon: number; from: string }[];
 }
 
 const REPORT_GROUP: Record<string, Group> = { flames: "Fire", glow: "Fire", smoke: "Smoke", ash: "Smoke" };
@@ -158,6 +159,7 @@ export function FireMap() {
   const atlasRef = useRef<typeof Atlas | undefined>(undefined);
   const placeRef = useRef<Place | undefined>(undefined);
   const replayRefs = useRef<{ heat: Atlas.source.DataSource; area: Atlas.source.DataSource; layers: Atlas.layer.Layer[]; marker?: Atlas.HtmlMarker } | undefined>(undefined);
+  const fireMarkers = useRef<Atlas.HtmlMarker[]>([]);
   const [replay, setReplay] = useState<Replay | undefined>();
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -475,7 +477,7 @@ export function FireMap() {
       holdUntil.current = 0;
       setSelected(undefined);
       ring.current?.clear();
-      setReplay({ name: ev.name, dateLabel: ev.dateLabel, home: ev.home, timeline });
+      setReplay({ name: ev.name, dateLabel: ev.dateLabel, home: ev.home, timeline, fires: ev.fires ?? [] });
       setT(timeline.start);
       setPlaying(true);
       setStatus("");
@@ -503,9 +505,11 @@ export function FireMap() {
       map.markers.add(r.marker);
       // Frame the whole fire and the replay home, clear of the alert banner and the bottom bar.
       const pts = [...replay.timeline.detections.map((d) => [d.location.lon, d.location.lat]), [replay.home.lon, replay.home.lat]];
-      map.setCamera({ bounds: atlas.data.BoundingBox.fromPositions(pts), padding: matchMedia("(min-width: 768px) and (min-height: 600px) and (min-device-width: 768px)").matches ? 60 : { top: 190, bottom: 250, left: 40, right: 80 }, maxZoom: 11, type: "fly", duration: 1200 });
+      map.setCamera({ bounds: atlas.data.BoundingBox.fromPositions(pts), padding: matchMedia("(min-width: 768px) and (min-height: 600px) and (min-device-width: 768px)").matches ? { top: 190, bottom: 60, left: 70, right: 150 } : { top: 190, bottom: 250, left: 40, right: 80 }, maxZoom: 11, type: "fly", duration: 1200 });
     } else {
       if (r.marker) map.markers.remove(r.marker);
+      fireMarkers.current.forEach((m) => map.markers.remove(m));
+      fireMarkers.current = [];
       r.marker = undefined;
       r.heat.clear();
       r.area.clear();
@@ -526,10 +530,21 @@ export function FireMap() {
     } catch {}
     const s = replayAt(replay.timeline, replay.home, t, sensitive);
     r.heat.setShapes(
-      s.hotspots.map((h) => new atlas.data.Feature(new atlas.data.Point([h.location.lon, h.location.lat]), { kind: "hotspot", observedAt: h.observedAt, frp: null, satellite: "", confidence: "", ageH: h.ageH })),
+      s.hotspots.map((h) => new atlas.data.Feature(new atlas.data.Point([h.location.lon, h.location.lat]), { kind: "hotspot", observedAt: h.observedAt, frp: null, satellite: "", confidence: "", ageH: h.ageH, fireName: h.fire })),
     );
     const firstSeen = replay.timeline.detections[0]?.observedAt ?? "";
     r.area.setShapes(s.outlines.map((ring) => new atlas.data.Feature(new atlas.data.Polygon([ring]), { kind: "fire", areaHa: null, firstSeen, lastSeen: new Date(t).toISOString(), replay: true })));
+    // Each fire gets its own name on the map, once it was known, so heat from one is never read as the other.
+    fireMarkers.current.forEach((m) => mapRef.current?.markers.remove(m));
+    fireMarkers.current = replay.fires
+      .filter((f) => Date.parse(f.from) <= t)
+      .map((f) => {
+        const el = document.createElement("span");
+        el.className = styles.fireName!;
+        el.textContent = f.name.replace(/ wildfire$/, "");
+        return new atlas.HtmlMarker({ position: [f.lon, f.lat], htmlContent: el, anchor: "left", pixelOffset: [16, 0] });
+      });
+    fireMarkers.current.forEach((m) => mapRef.current?.markers.add(m));
     // A new alert holds the playback for a moment so it can be read.
     const fresh = s.alerts.filter((a) => !seenAlerts.current.has(a.key ?? a.title));
     fresh.forEach((a) => seenAlerts.current.add(a.key ?? a.title));
@@ -619,6 +634,7 @@ export function FireMap() {
         {selected ? (
           <DetailCard item={selected} onClose={() => { setSelected(undefined); ring.current?.clear(); }} />
         ) : replay ? (
+          <>
           <ReplayBar
             start={replay.timeline.start}
             end={replay.timeline.end}
@@ -634,6 +650,18 @@ export function FireMap() {
               setT(next);
             }}
           />
+          {/* Bigger screens have room for the whole story; choosing a moment jumps to it. */}
+          <ol className={styles.moments} aria-label="Moments in this replay">
+            {replay.timeline.captions.filter((c) => c.from >= replay.timeline.start).map((c) => (
+              <li key={c.from}>
+                <button type="button" aria-current={c.text === caption ? "step" : undefined} onClick={() => { setPlaying(false); setT(c.from); }}>
+                  <small>{new Date(c.from).toLocaleString("en-CA", { timeZone: "America/Vancouver", month: "short", day: "numeric", ...(/date only/.test(c.text) ? {} : { hour: "numeric", minute: "2-digit" }) })}</small>
+                  {c.text}
+                </button>
+              </li>
+            ))}
+          </ol>
+          </>
         ) : (
           <>
             {mood === "order" && <OrderStrip />}
